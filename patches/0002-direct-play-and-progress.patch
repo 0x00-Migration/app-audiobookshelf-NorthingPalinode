@@ -1,0 +1,146 @@
+diff --git a/client/components/app/MediaPlayerContainer.vue b/client/components/app/MediaPlayerContainer.vue
+index 1a2b1d3..683176c 100644
+--- a/client/components/app/MediaPlayerContainer.vue
++++ b/client/components/app/MediaPlayerContainer.vue
+@@ -546,6 +546,9 @@ export default {
+     }
+   },
+   mounted() {
++    if (this.$config.dopameDesktop) {
++      window.dopameSavePlayback = () => this.playerHandler.closeDesktopWindow()
++    }
+     this.$eventBus.$on('cast-session-active', this.castSessionActive)
+     this.$eventBus.$on('playback-seek', this.seek)
+     this.$eventBus.$on('playback-time-update', this.playbackTimeUpdate)
+@@ -554,6 +557,7 @@ export default {
+     this.$eventBus.$on('pause-item', this.pauseItem)
+   },
+   beforeDestroy() {
++    if (this.$config.dopameDesktop) delete window.dopameSavePlayback
+     this.$eventBus.$off('cast-session-active', this.castSessionActive)
+     this.$eventBus.$off('playback-seek', this.seek)
+     this.$eventBus.$off('playback-time-update', this.playbackTimeUpdate)
+diff --git a/client/players/PlayerHandler.js b/client/players/PlayerHandler.js
+index 5c5f281..c3c7c4e 100644
+--- a/client/players/PlayerHandler.js
++++ b/client/players/PlayerHandler.js
+@@ -122,7 +122,12 @@ export default class PlayerHandler {
+     // Switch to HLS stream on error
+     if (!this.isCasting && this.player instanceof LocalAudioPlayer) {
+       console.log(`[PlayerHandler] Audio player error switching to HLS stream`)
+-      this.prepare(true)
++      if (this.ctx.$config.dopameDesktop) {
++        this.ctx.playerLoading = false
++        this.ctx.$toast.error('Unable to play this audio. Check the file or try an MP3 track.')
++      } else {
++        this.prepare(true)
++      }
+     }
+   }
+ 
+@@ -158,6 +163,9 @@ export default class PlayerHandler {
+       }
+     }
+ 
++    if (this.ctx.$config.dopameDesktop && state === 'PAUSED') {
++      this.sendProgressSync(this.getCurrentTime())
++    }
+     this.ctx.setPlaying(this.playerState === 'PLAYING')
+     this.ctx.playerLoading = this.playerState === 'LOADING'
+   }
+@@ -190,14 +198,18 @@ export default class PlayerHandler {
+       supportedMimeTypes: this.player.playableMimeTypes,
+       mediaPlayer: this.isCasting ? 'chromecast' : 'html5',
+       forceTranscode,
+-      forceDirectPlay: this.isCasting // TODO: add transcode support for chromecast
++      forceDirectPlay: this.isCasting || this.ctx.$config.dopameDesktop
+     }
+ 
+     const path = this.episodeId ? `/api/items/${this.libraryItem.id}/play/${this.episodeId}` : `/api/items/${this.libraryItem.id}/play`
+     const session = await this.ctx.$axios.$post(path, payload).catch((error) => {
+       console.error('Failed to start stream', error)
+     })
+-    this.prepareSession(session)
++    if (session) this.prepareSession(session)
++    else {
++      this.ctx.playerLoading = false
++      this.ctx.$toast.error('Playback could not start. Try again from the book page.')
++    }
+   }
+ 
+   prepareOpenSession(session, playbackRate) {
+@@ -279,7 +291,7 @@ export default class PlayerHandler {
+       const exactTimeElapsed = (Date.now() - lastTick) / 1000
+       lastTick = Date.now()
+       this.listeningTimeSinceSync += exactTimeElapsed
+-      const TimeToWaitBeforeSync = this.lastSyncTime > 0 ? 10 : 20
++      const TimeToWaitBeforeSync = this.ctx.$config.dopameDesktop ? 4 : this.lastSyncTime > 0 ? 10 : 20
+       if (this.listeningTimeSinceSync >= TimeToWaitBeforeSync) {
+         this.sendProgressSync(currentTime)
+       }
+@@ -291,23 +303,35 @@ export default class PlayerHandler {
+     if (this.player) {
+       const listeningTimeToAdd = Math.max(0, Math.floor(this.listeningTimeSinceSync))
+       // When opening player and quickly closing dont save progress
+-      if (listeningTimeToAdd > 20) {
++      const currentTime = this.getCurrentTime()
++      const desktopMoved = this.ctx.$config.dopameDesktop && Math.abs(currentTime - (this.lastSyncTime || this.startTime)) >= 0.25
++      if (listeningTimeToAdd > 20 || desktopMoved) {
+         syncData = {
+           timeListened: listeningTimeToAdd,
+-          currentTime: this.getCurrentTime()
++          currentTime
+         }
+       }
+     }
+     this.listeningTimeSinceSync = 0
+     this.lastSyncTime = 0
+-    return this.ctx.$axios.$post(`/api/session/${this.currentSessionId}/close`, syncData, { timeout: 6000, progress: false }).catch((error) => {
+-      console.error('Failed to close session', error)
+-    })
++    const sessionId = this.currentSessionId
++    if (!sessionId) return Promise.resolve()
++    return Promise.resolve(this.progressSync)
++      .then(() => this.ctx.$axios.$post(`/api/session/${sessionId}/close`, syncData, { timeout: 2000, progress: false }))
++      .catch((error) => {
++        console.error('Failed to close session', error)
++      })
++  }
++
++  async closeDesktopWindow() {
++    this.stopPlayInterval()
++    await this.sendCloseSession()
+   }
+ 
+   sendProgressSync(currentTime) {
+-    const diffSinceLastSync = Math.abs(this.lastSyncTime - currentTime)
+-    if (diffSinceLastSync < 1) return
++    if (!this.currentSessionId || !Number.isFinite(currentTime)) return
++    const lastTime = this.ctx.$config.dopameDesktop && !this.lastSyncTime ? this.startTime : this.lastSyncTime
++    if (Math.abs(lastTime - currentTime) < 1) return
+ 
+     this.lastSyncTime = currentTime
+     const listeningTimeToAdd = Math.max(0, Math.floor(this.listeningTimeSinceSync))
+@@ -317,8 +341,9 @@ export default class PlayerHandler {
+     }
+ 
+     this.listeningTimeSinceSync = 0
+-    this.ctx.$axios
+-      .$post(`/api/session/${this.currentSessionId}/sync`, syncData, { timeout: 9000, progress: false })
++    const sessionId = this.currentSessionId
++    this.progressSync = Promise.resolve(this.progressSync)
++      .then(() => this.ctx.$axios.$post(`/api/session/${sessionId}/sync`, syncData, { timeout: 2000, progress: false }))
+       .then(() => {
+         this.failedProgressSyncs = 0
+       })
+@@ -388,8 +413,8 @@ export default class PlayerHandler {
+     this.player.seek(time, this.playerPlaying)
+     this.ctx.setCurrentTime(time)
+ 
+-    // Update progress if paused
+-    if (!this.playerPlaying && shouldSync) {
++    // Persist chapter jumps and scrubs in the desktop player.
++    if (shouldSync && (this.ctx.$config.dopameDesktop || !this.playerPlaying)) {
+       this.sendProgressSync(time)
+     }
+   }

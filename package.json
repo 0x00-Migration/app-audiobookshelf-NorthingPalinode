@@ -1,11 +1,13 @@
 {
-  "name": "my-app",
+  "name": "audiobookshelf-dopame",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "acdev dev",
     "build": "acdev build",
-    "check": "acdev check"
+    "check": "acdev check",
+    "stage": "bash scripts/stage-release.sh",
+    "test": "bun tests/backend-smoke.mjs"
   },
   "devDependencies": {
     "@acde/api": "file:./.acde-sdk"

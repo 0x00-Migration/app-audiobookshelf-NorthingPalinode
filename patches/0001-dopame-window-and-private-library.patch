@@ -1,0 +1,130 @@
+diff --git a/client/components/modals/libraries/EditLibrary.vue b/client/components/modals/libraries/EditLibrary.vue
+index c805f79..645b48e 100644
+--- a/client/components/modals/libraries/EditLibrary.vue
++++ b/client/components/modals/libraries/EditLibrary.vue
+@@ -16,7 +16,12 @@
+         </div>
+       </div>
+ 
+-      <div class="folders-container overflow-y-auto w-full py-2 mb-2">
++      <div v-if="$config.dopameDesktop" class="py-4">
++        <p class="text-sm font-semibold">{{ $strings.LabelFolders }}</p>
++        <p v-if="isNew" class="text-gray-300">{{ $store.state.user.userSettings?.language === 'zh-cn' ? '书库文件保存在应用数据目录。创建后可通过上传页添加有声书。' : 'Files are stored in the app data folder. Use Upload to add books after creating the library.' }}</p>
++        <p v-for="folder in folders" :key="folder.id" class="mt-1 break-all text-gray-300">{{ folder.fullPath }}</p>
++      </div>
++      <div v-else class="folders-container overflow-y-auto w-full py-2 mb-2">
+         <p class="px-1 text-sm font-semibold">{{ $strings.LabelFolders }}</p>
+         <div v-for="(folder, index) in folders" :key="index" class="w-full flex items-center py-1 px-2">
+           <span class="material-symbols fill mr-2 text-yellow-200" style="font-size: 1.2rem">folder</span>
+diff --git a/client/components/modals/libraries/EditModal.vue b/client/components/modals/libraries/EditModal.vue
+index a6d8a4d..f452ecf 100644
+--- a/client/components/modals/libraries/EditModal.vue
++++ b/client/components/modals/libraries/EditModal.vue
+@@ -127,7 +127,9 @@ export default {
+           autoScanCronExpression: null,
+           hideSingleBookSeries: false,
+           onlyShowLaterBooksInContinueSeries: false,
+-          metadataPrecedence: ['folderStructure', 'audioMetatags', 'nfoFile', 'txtFiles', 'opfFile', 'absMetadata'],
++          metadataPrecedence: this.$config.dopameDesktop
++            ? ['audioMetatags', 'folderStructure', 'nfoFile', 'txtFiles', 'opfFile', 'absMetadata']
++            : ['folderStructure', 'audioMetatags', 'nfoFile', 'txtFiles', 'opfFile', 'absMetadata'],
+           markAsFinishedPercentComplete: null,
+           markAsFinishedTimeRemaining: 10
+         }
+@@ -160,7 +162,7 @@ export default {
+         this.$toast.error(this.$strings.ToastNameRequired)
+         return false
+       }
+-      if (!this.libraryCopy.folders.length) {
++      if (!this.$config.dopameDesktop && !this.libraryCopy.folders.length) {
+         this.$toast.error(this.$strings.ToastMustHaveAtLeastOnePath)
+         return false
+       }
+diff --git a/client/nuxt.config.js b/client/nuxt.config.js
+index 65b0b3e..e30ecd0 100644
+--- a/client/nuxt.config.js
++++ b/client/nuxt.config.js
+@@ -18,7 +18,8 @@ module.exports = {
+ 
+   publicRuntimeConfig: {
+     version: pkg.version,
+-    routerBasePath
++    routerBasePath,
++    dopameDesktop: process.env.ABS_DOPAME === '1'
+   },
+ 
+   // Global page headers: https://go.nuxtjs.dev/config-head
+@@ -28,7 +29,7 @@ module.exports = {
+       lang: 'en'
+     },
+     meta: [{ charset: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }, { hid: 'description', name: 'description', content: '' }, { hid: 'robots', name: 'robots', content: 'noindex' }],
+-    script: [],
++    script: process.env.ABS_DOPAME === '1' ? [{ src: routerBasePath + '/dopame-bridge.js', type: 'module' }] : [],
+     link: [
+       { rel: 'icon', type: 'image/x-icon', href: routerBasePath + '/favicon.ico' },
+       { rel: 'apple-touch-icon', href: routerBasePath + '/ios_icon.png' }
+@@ -51,7 +52,7 @@ module.exports = {
+   // Modules for dev and build (recommended): https://go.nuxtjs.dev/config-modules
+   buildModules: [
+     // https://go.nuxtjs.dev/tailwindcss
+-    '@nuxtjs/pwa'
++    ...(process.env.ABS_DOPAME === '1' ? [] : ['@nuxtjs/pwa'])
+   ],
+ 
+   // Modules: https://go.nuxtjs.dev/config-modules
+diff --git a/server/Server.js b/server/Server.js
+index 0b2a0dd..c4dc3b1 100644
+--- a/server/Server.js
++++ b/server/Server.js
+@@ -459,7 +459,7 @@ class Server {
+     if (this.Host?.startsWith(unixSocketPrefix)) {
+       const sockPath = this.Host.slice(unixSocketPrefix.length)
+       this.server.listen(sockPath, async () => {
+-        await fs.chmod(sockPath, 0o666)
++        await fs.chmod(sockPath, global.Source === 'dopame' ? 0o600 : 0o666)
+         Logger.info(`Listening on unix socket ${sockPath}`)
+       })
+     } else {
+@@ -476,6 +476,9 @@ class Server {
+   async initializeServer(req, res) {
+     Logger.info(`[Server] Initializing new server`)
+     const newRoot = req.body.newRoot
++    if (global.Source === 'dopame' && (typeof newRoot?.password !== 'string' || !newRoot.password)) {
++      return res.status(400).send('An administrator password is required.')
++    }
+     const rootUsername = newRoot.username || 'root'
+     const rootPash = newRoot.password ? await this.auth.localAuthStrategy.hashPassword(newRoot.password) : ''
+     if (!rootPash) Logger.warn(`[Server] Creating root user with no password`)
+diff --git a/server/controllers/LibraryController.js b/server/controllers/LibraryController.js
+index ac23b68..a86eb1c 100644
+--- a/server/controllers/LibraryController.js
++++ b/server/controllers/LibraryController.js
+@@ -1,6 +1,7 @@
+ const { Request, Response, NextFunction } = require('express')
+ const Sequelize = require('sequelize')
+ const Path = require('path')
++const { randomUUID } = require('node:crypto')
+ const fs = require('../libs/fsExtra')
+ const Logger = require('../Logger')
+ const SocketAuthority = require('../SocketAuthority')
+@@ -67,6 +68,9 @@ class LibraryController {
+     ) {
+       return res.status(400).send('Invalid request. Folders must be a non-empty array of objects with path string')
+     }
++    if (process.env.DOPAME_LIBRARY_ROOT) {
++      req.body.folders = [{ path: Path.join(process.env.DOPAME_LIBRARY_ROOT, randomUUID()) }]
++    }
+     const optionalStringFields = ['mediaType', 'icon', 'provider']
+     for (const field of optionalStringFields) {
+       if (req.body[field] && typeof req.body[field] !== 'string') {
+@@ -255,6 +259,10 @@ class LibraryController {
+    * @param {Response} res
+    */
+   async update(req, res) {
++    if (process.env.DOPAME_LIBRARY_ROOT && req.body.folders !== undefined) {
++      return res.status(400).send('Library folders are managed by Audiobookshelf on Dopame.')
++    }
++
+     if (!req.user.isAdminOrUp) {
+       Logger.error(`[LibraryController] Non-admin user "${req.user.username}" attempted to update library`)
+       return res.sendStatus(403)
