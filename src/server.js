@@ -98,7 +98,7 @@ async function initialize() {
   })
 
   async function waitForBackend() {
-    for (let attempt = 0; attempt < 300 && !stopping; attempt++) {
+    for (let attempt = 0; attempt < 1200 && !stopping; attempt++) {
       try {
         await access(upstreamSocket)
         phase = 'ready'

@@ -12,7 +12,7 @@ export async function listen({ socket, upstreamSocket, startupDocument, status }
       return response.end(JSON.stringify(status()))
     }
     if (incoming.method === 'GET' && url.searchParams.has('dopame-ready')) {
-      const deadline = Date.now() + 8500
+      const deadline = Date.now() + 90000
       while (status().phase === 'starting' && !response.destroyed && Date.now() < deadline) await delay(100)
       if (response.destroyed) return
     }

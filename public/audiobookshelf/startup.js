@@ -3,7 +3,7 @@ async function checkLibrary() {
   const retry = document.getElementById('retry')
   retry.hidden = true
   status.textContent = 'Preparing the local audiobook library…'
-  const deadline = Date.now() + 55000
+  const deadline = Date.now() + 180000
   while (Date.now() < deadline) {
     try {
       const response = await fetch('/__dopame/startup', { cache: 'no-store' })
