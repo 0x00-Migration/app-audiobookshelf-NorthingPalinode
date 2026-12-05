@@ -6,9 +6,15 @@
 
 适用于 Linux x86_64 版 Dopame OS。验收使用同一版本 CI 生成的应用包（内含 `package.json`、`web/` 和 `backend/`），也可使用交付目录中的 `Audiobookshelf-Dopame-linux-x64.tar`。
 
-1. 在图形界面解包下载的归档。将装有上述三个条目的目录命名为 `audiobookshelf`。
-2. 用「文件」的「前往位置」打开当前用户家目录下的 `.local/share/acde`。若缺少 `packages`，在这里创建该目录。将 `audiobookshelf` 文件夹放进去。
-3. 从桌面「应用」打开 **Audiobookshelf**。如果当前镜像的启动器没有刷新，注销并重新登录一次。首次打开会显示准备状态，随后出现 **Initial Server Setup**。填写管理员账号和密码，提交后登录。
+1. 解包下载的归档，保留含有上述三个条目的 `audiobookshelf` 包目录。赛事验收可直接使用对应构建产物。
+2. 本机的包目录为 `${XDG_DATA_HOME:-$HOME/.local/share}/acde/packages`。如果镜像的「文件」允许访问该目录，可将 `audiobookshelf` 文件夹复制进去。2026-11-22 测试镜像的文件管理器拒绝进入此路径，本机可在安装包所在目录执行以下命令。
+3. 安装后从桌面「应用」打开 **Audiobookshelf**。若列表还未刷新，注销并重新登录一次。首次打开会显示准备状态，随后出现 **Initial Server Setup**。填写管理员账号和密码，提交后登录。
+
+```sh
+packages="${XDG_DATA_HOME:-$HOME/.local/share}/acde/packages"
+mkdir -p "$packages"
+tar -xf Audiobookshelf-Dopame-linux-x64.tar -C "$packages"
+```
 
 Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可离线进行，Dopame OS 自带的 `tar` 用于首次启动时展开包内运行文件。[Dopame 本机安装文档](https://docs.dopame.ai/zh/guide/install/)
 
@@ -18,7 +24,7 @@ Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可
 2. **上传、扫描与查看**。点 **Upload Media → Choose files**，选带封面和章节的 MP3，点 **Upload**。在书库等待自动扫描，或点 **Scan Library**。打开书详情，核对书名、封面、作者和章节。
 3. **播放与续播**。点 **Play**，通过 **Next Chapter** 或章节表跳到第二章，播放几秒后关闭应用窗口。重新打开书详情并点 **Play**，确认从上次位置继续。
 4. **修改元数据**。点书详情的 **Edit**，修改标题。在 **Authors** 输入新作者并按 **Enter** 添加。移除需要替换的旧作者，再点 **Save & Close**。回到书架核对显示结果。
-5. **新建合集并加入书**。点书详情的 **More → Collections**，在底部输入合集名并点 **Create**。从左侧 **Collections** 打开新合集，确认其中有这本书。关窗重开后再核对书库、标题、合集和续播位置。
+5. **新建合集并加入书**。点书详情的 **More → Collections**，在底部输入合集名并点 **Create**。从左侧 **Collections** 打开新合集，确认其中有这本书。关窗重开后再核对书库、标题、合集和续播位置。会话过期时先用原账号重新登录。
 
 交付样本 `Harbor Signal.mp3` 是生成的测试音频，作者为 **Fixture Author**，嵌有封面，章节起点为 0:00、0:18 和 0:41。也可用评测方样本。建议第二轮使用新书库和新合集名。
 
