@@ -95,17 +95,27 @@ register('list_audiobooks', async ({ libraryId, page = 0 }, api) => {
   }
 })
 
-register('read_audiobook', async ({ itemId }, api, app) => {
+async function savedProgress(api, id) {
+  try {
+    return await api('GET', '/api/me/progress/' + encodeURIComponent(id))
+  } catch (error) {
+    if (error.response?.status === 404) return null
+    throw error
+  }
+}
+
+register('read_audiobook', async ({ itemId }, api) => {
   const id = requireId(itemId, 'book')
   const book = await api('GET', itemPath(id) + '?expanded=1')
   if (book.mediaType !== 'book') throw new ActionError('bad_args', 'Choose an audiobook.')
-  const progress = app.$store.getters['user/getUserMediaProgress'](id)
+  const savedTime = (await savedProgress(api, id))?.currentTime ?? 0
+  const currentTime = window.dopamePlaybackPosition?.(id) ?? savedTime
   const chapters = book.media.chapters || []
   return {
     ...summary(book), authors: (book.media.metadata.authors || []).map((author) => author.name),
     coverAvailable: !!book.media.coverPath,
     chapters: chapters.slice(0, 100).map(({ title, start, end }) => ({ title, start, end })),
-    chapterCount: chapters.length, currentTime: progress?.currentTime || 0
+    chapterCount: chapters.length, currentTime, savedTime
   }
 })
 
@@ -117,7 +127,7 @@ register('play_audiobook', async ({ itemId, fromSeconds }, api, app, call) => {
     throw new ActionError('bad_args', 'The start position must be within the book.')
   }
   const details = summary(book)
-  const prev = app.$store.getters['user/getUserMediaProgress'](id)
+  const prev = fromSeconds === undefined ? await savedProgress(api, id) : null
   const savedTime = prev?.currentTime || 0
   const startTime = fromSeconds ?? (prev?.isFinished || savedTime >= details.duration ? 0 : savedTime)
   let readPosition
@@ -145,6 +155,17 @@ register('play_audiobook', async ({ itemId, fromSeconds }, api, app, call) => {
   throw new ActionError('playback_failed', 'The audio did not start. Check the file in the book’s player.')
 })
 
+register('pause_audiobook', async ({ itemId }, api, app) => {
+  const id = requireId(itemId, 'book')
+  if (app.$store.state.streamLibraryItem?.id !== id || app.$store.state.streamLibraryItem.mediaType !== 'book' ||
+      !await window.dopamePausePlayback?.(id)) {
+    throw new ActionError('not_playing', 'Open this audiobook in the player first.')
+  }
+  const currentTime = (await savedProgress(api, id))?.currentTime
+  if (!Number.isFinite(currentTime)) throw new ActionError('save_failed', 'Could not read back saved playback progress.')
+  return { itemId: id, currentTime }
+})
+
 register('update_audiobook_metadata', async ({ itemId, title, authors }, api) => {
   const id = requireId(itemId, 'book')
   if (!Array.isArray(authors) || !authors.length || authors.length > 20) throw new ActionError('bad_args', 'Choose at least one author.')
@@ -163,4 +184,19 @@ register('create_audiobook_collection', async ({ libraryId, name, bookIds }, api
   const ids = [...new Set(bookIds.map((book) => requireId(book, 'book')))]
   const collection = await api('POST', '/api/collections', { libraryId: id, name: requireName(name, 'collection name'), books: ids })
   return { collectionId: collection.id, name: collection.name, bookIds: collection.books.map((book) => book.id) }
+})
+
+register('list_audiobook_collections', async ({ libraryId, page = 0 }, api) => {
+  const id = requireId(libraryId, 'library')
+  if (!Number.isInteger(page) || page < 0 || page > 2000) throw new ActionError('bad_args', 'Choose a valid page number.')
+  const result = await api('GET', libraryPath(id) + '/collections?limit=30&page=' + page)
+  return {
+    collections: result.results.map((collection) => ({
+      collectionId: collection.id,
+      name: collection.name,
+      bookIds: collection.books.map((book) => book.id)
+    })),
+    total: result.total,
+    page
+  }
 })

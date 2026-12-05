@@ -4,16 +4,16 @@
 
 ## 安装
 
-适用于 Linux x86_64 版 Dopame OS。验收使用同一版本 CI 生成的应用包（内含 `package.json`、`web/` 和 `backend/`），也可使用交付目录中的 `Audiobookshelf-Dopame-linux-x64.tar`。
+适用于 Linux x86_64 版 Dopame OS。赛事从截止时的 `main` 重新构建 `.acde/`，其中包含 `package.json`、`web/` 和 `backend/`。自行安装时也可用这份包目录生成本地归档。
 
-1. 解包下载的归档，保留含有上述三个条目的 `audiobookshelf` 包目录。赛事验收可直接使用对应构建产物。
+1. 完成下方标准构建，取得 `.acde/`。赛事安装使用主办方从源码重建的包。
 2. 本机的包目录为 `${XDG_DATA_HOME:-$HOME/.local/share}/acde/packages`。如果镜像的「文件」允许访问该目录，可将 `audiobookshelf` 文件夹复制进去。2026-11-22 测试镜像的文件管理器拒绝进入此路径，本机可在安装包所在目录执行以下命令。
 3. 安装后从桌面「应用」打开 **Audiobookshelf**。若列表还未刷新，注销并重新登录一次。首次打开会显示准备状态，随后出现 **Initial Server Setup**。填写管理员账号和密码，提交后登录。
 
 ```sh
 packages="${XDG_DATA_HOME:-$HOME/.local/share}/acde/packages"
-mkdir -p "$packages"
-tar -xf Audiobookshelf-Dopame-linux-x64.tar -C "$packages"
+mkdir -p "$packages/audiobookshelf"
+cp -a .acde/. "$packages/audiobookshelf/"
 ```
 
 Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可离线进行，Dopame OS 自带的 `tar` 用于首次启动时展开包内运行文件。[Dopame 本机安装文档](https://docs.dopame.ai/zh/guide/install/)
@@ -26,7 +26,7 @@ Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可
 4. **修改元数据**。点书详情的 **Edit**，修改标题。在 **Authors** 输入新作者并按 **Enter** 添加。移除需要替换的旧作者，再点 **Save & Close**。回到书架核对显示结果。
 5. **新建合集并加入书**。点书详情的 **More → Collections**，在底部输入合集名并点 **Create**。从左侧 **Collections** 打开新合集，确认其中有这本书。关窗重开后再核对书库、标题、合集和续播位置。会话过期时先用原账号重新登录。
 
-交付样本 `Harbor Signal.mp3` 是生成的测试音频，作者为 **Fixture Author**，嵌有封面，章节起点为 0:00、0:18 和 0:41。也可用评测方样本。建议第二轮使用新书库和新合集名。
+可使用评测方的 MP3，或在开发环境运行 `bash tests/make-fixture.sh "/tmp/Harbor Signal.mp3"` 生成。生成脚本需要带 `libmp3lame` 的 FFmpeg，可用 `FFMPEG` 指向该程序。样本作者为 **Fixture Author**，含封面，章节起点为 0:00、0:18 和 0:41。第二轮可使用新书库和新合集名。
 
 ## 新功能
 
@@ -41,32 +41,33 @@ Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可
 
 ## 总管
 
-### 通过界面操作
+总管运行任务时使用下表的应用动作和当前登录账号。写操作遵循系统审批规则。首次管理员设置和文件导入由用户在应用中完成。界面上的命名、角色和焦点顺序也可供语义导航。动作需要支持 `acde:actions` 的系统版本。2026-11-22 测试镜像没有向应用开放此接口。
 
-初始设置、登录、建库、上传、书架书卡、章节时间按钮、播放器控制、元数据表单和合集弹窗提供可识别的名称或角色。已登录时可按下面的自然语言指令核对操作结果。
+| 动作 | 对应核心任务 | 测试数据与预期结果 |
+| --- | --- | --- |
+| `list_audiobook_libraries` | 1、2 | 登录后列出书库。建库后返回“聆听室”的名称和 `libraryId`。 |
+| `create_audiobook_library` | 1 | 以 `name=聆听室` 创建书库，返回名称及 ID。 |
+| `scan_audiobook_library` | 2 | 用户导入样本后传入 `libraryId`。扫描完成时返回 `finishedAt`。 |
+| `list_audiobooks` | 2 | 用同一 `libraryId` 列出第 0 页，应找到 Harbor Signal、作者和 `itemId`。 |
+| `read_audiobook` | 2、3、4 | 读取 `itemId`，应有封面和 0、18、41 秒三章。播放时 `currentTime` 是当前位置，`savedTime` 是已保存位置。 |
+| `play_audiobook` | 3 | 提供 `itemId` 和 `fromSeconds=18`，应在第二章开始播放。关窗重开后省略 `fromSeconds`，应从已保存位置续播。 |
+| `pause_audiobook` | 3 | 提供当前播放书的 `itemId`。暂停和写入成功后返回从服务端读回的秒数，随后读取的 `savedTime` 应相同。 |
+| `update_audiobook_metadata` | 4 | 提供 `itemId`、`title=Harbor Signal Revised` 和 `authors=["Avery Coast"]`。重新读书详情应返回新值。 |
+| `create_audiobook_collection` | 5 | 提供该 `libraryId`、`name=航行笔记` 及含该书的 `bookIds`。应返回合集 ID 和该书的 ID。 |
+| `list_audiobook_collections` | 5 | 关窗重开、用原账号登录后查询该 `libraryId` 的第 0 页。应读到“航行笔记”和该书的 ID。 |
 
-> 打开 Audiobookshelf 的“聆听室”书库，打开 Harbor Signal 并播放第二章。暂停播放，把书名改成 Harbor Signal Revised，把作者改为 Avery Coast，保存后打开书详情读回。新建“航行笔记”合集，把这本书放进去，再打开合集确认。
+在 acdev 开发会话中登录并上传样本后，先取得库 ID 和书目 ID，再用以下命令查看暂停后的持久化进度和合集。
 
-首次口令由用户输入。上传页通过 Dopame 的文件选择器读取用户选中的 MP3。
+```sh
+acdev action audiobookshelf list_audiobook_libraries '{}'
+acdev action audiobookshelf list_audiobooks '{"libraryId":"替换为库 ID"}'
+acdev action audiobookshelf play_audiobook '{"itemId":"替换为书目 ID","fromSeconds":18}'
+acdev action audiobookshelf pause_audiobook '{"itemId":"替换为书目 ID"}'
+acdev action audiobookshelf read_audiobook '{"itemId":"替换为书目 ID"}'
+acdev action audiobookshelf list_audiobook_collections '{"libraryId":"替换为库 ID"}'
+```
 
-### 直接调用
-
-以下动作使用当前窗口的已登录账号及其权限。写操作由系统总管按自己的审批规则执行。动作需要支持 `acde:actions` 的 Dopame 系统版本。2026-11-22 镜像没有向应用开放该接口。
-
-| 动作 | 参数与可观察结果 |
-| --- | --- |
-| `list_audiobook_libraries` | 列出有声书库，返回名称和 ID。 |
-| `create_audiobook_library` | 提供 `name`，返回已建书库的名称与 ID。 |
-| `scan_audiobook_library` | 提供 `libraryId`，等扫描结束后返回完成时间。 |
-| `list_audiobooks` | 提供 `libraryId` 和可选的零起点 `page`，返回书名、作者、时长和 ID。 |
-| `read_audiobook` | 提供 `itemId`，返回详情、封面状态、章节及收听进度。 |
-| `play_audiobook` | 提供 `itemId`，可选 `fromSeconds`。打开播放器并返回已开始播放的位置。 |
-| `update_audiobook_metadata` | 提供 `itemId`、`title` 及 `authors`，返回已保存的标题和作者。 |
-| `create_audiobook_collection` | 提供 `libraryId`、`name` 和 `bookIds`，创建合集并返回其中的书目 ID。 |
-
-给总管的直接调用示例
-
-> 用 Audiobookshelf 的应用功能扫描“聆听室”，找出 Harbor Signal，读取第二章的开始时间，从那里播放。然后把标题改为 Harbor Signal Revised，作者改为 Avery Coast，再查一次确认。建一个“航行笔记”合集，把这本书加入。
+> 请通过 Audiobookshelf 应用动作扫描“聆听室”，打开 Harbor Signal，从第二章播放。暂停并读回保存进度。将标题和作者改为 Harbor Signal Revised、Avery Coast，确认保存后建“航行笔记”合集并加入此书。重开应用后用合集列表核对这本书。
 
 ## 与原项目的差异
 
@@ -79,16 +80,15 @@ Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可
 
 ## 开发和测试
 
-在 Linux x86_64 上使用 Bun 1.4.5 与 acdev 1.2.3。首次构建需要网络及 `git`、`curl`、`patch`、`tar`、`xz` 和 `gzip`。[构建工作流](.github/workflows/check.yml)
+在 Linux x86_64 上使用 Bun 1.4.5 与 acdev 1.2.3。首次构建需要网络及 `curl`、`patch`、`tar`、`xz`、`gzip` 和 `flock`。安装钩子自动初始化固定子模块，或下载同一提交的校验归档。FFmpeg 预编译包失效时从固定源码构建，备用路径需要 C 编译器和 Make。[构建工作流](.github/workflows/check.yml)
 
 ```sh
-git submodule update --init
 bun install --frozen-lockfile
-bun run stage
 acdev check --platform linux
 acdev build
-bun run test
 ```
+
+可选的本地后端回归为 `bun run test`。
 
 `bun run test` 用临时数据运行包中的真实后端，并生成带封面和章节的样本，覆盖上传、扫描、Range、四项新增功能和后端重启数据回读。桌面回归需要可用的 Dopame acdev 运行时、PipeWire 和验收样本。
 
@@ -98,8 +98,9 @@ ABS_FIXTURE_MP3="/path/to/Harbor Signal.mp3" acdev test tests/core-flow.e2e.mjs 
 
 ## AI 工具与第三方来源
 
-使用 Codex 辅助编写迁移补丁、构建和验证。Node.js、SQLite 绑定及 FFmpeg 的许可证随包保留。各依赖的固定版本及源码见下。
+使用 Codex 辅助编写迁移补丁、构建和验证。Node.js、SQLite 绑定、FFmpeg 及备用构建中的 LAME 的许可证随包保留。各依赖的固定版本及源码见下。
 
 - [Node.js 24.23.0](https://nodejs.org/dist/v24.23.0/)
 - [node-sqlite3 5.1.7](https://github.com/TryGhost/node-sqlite3/releases/tag/v5.1.7)
 - [FFmpeg 8.1.4 源码](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz) · [FFmpeg-Builds 发行包与构建配方](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-03-12-48)
+- [LAME 3.100 备用构建源码](https://deb.debian.org/debian/pool/main/l/lame/lame_3.100.orig.tar.gz)

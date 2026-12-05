@@ -7,7 +7,8 @@
     "build": "acdev build",
     "check": "acdev check",
     "stage": "bash scripts/stage-release.sh",
-    "test": "bun tests/backend-smoke.mjs"
+    "test": "bun tests/backend-smoke.mjs",
+    "postinstall": "bash scripts/stage-release.sh"
   },
   "devDependencies": {
     "@acde/api": "file:./.acde-sdk"

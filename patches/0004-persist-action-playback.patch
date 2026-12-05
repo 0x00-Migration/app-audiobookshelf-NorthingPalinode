@@ -1,0 +1,70 @@
+--- a/client/components/app/MediaPlayerContainer.vue
++++ b/client/components/app/MediaPlayerContainer.vue
+@@ -550,6 +550,8 @@
+   mounted() {
+     if (this.$config.dopameDesktop) {
+       window.dopameSavePlayback = () => this.playerHandler.closeDesktopWindow()
++      window.dopamePlaybackPosition = (itemId) => this.playerHandler.desktopPosition(itemId)
++      window.dopamePausePlayback = (itemId) => this.playerHandler.pauseAndSaveDesktop(itemId)
+     }
+     this.$eventBus.$on('cast-session-active', this.castSessionActive)
+     this.$eventBus.$on('playback-seek', this.seek)
+@@ -559,7 +561,11 @@
+     this.$eventBus.$on('pause-item', this.pauseItem)
+   },
+   beforeDestroy() {
+-    if (this.$config.dopameDesktop) delete window.dopameSavePlayback
++    if (this.$config.dopameDesktop) {
++      delete window.dopameSavePlayback
++      delete window.dopamePlaybackPosition
++      delete window.dopamePausePlayback
++    }
+     this.$eventBus.$off('cast-session-active', this.castSessionActive)
+     this.$eventBus.$off('playback-seek', this.seek)
+     this.$eventBus.$off('playback-time-update', this.playbackTimeUpdate)
+--- a/client/players/PlayerHandler.js
++++ b/client/players/PlayerHandler.js
+@@ -328,10 +328,22 @@
+     await this.sendCloseSession()
+   }
+ 
+-  sendProgressSync(currentTime) {
++  desktopPosition(itemId) {
++    if (this.libraryItemId !== itemId || !this.player || !this.currentSessionId || this.playerState === 'LOADING') return null
++    return this.getCurrentTime()
++  }
++
++  async pauseAndSaveDesktop(itemId) {
++    if (this.desktopPosition(itemId) === null) return false
++    this.pause()
++    await this.sendProgressSync(this.getCurrentTime(), true)
++    return true
++  }
++
++  sendProgressSync(currentTime, force = false) {
+     if (!this.currentSessionId || !Number.isFinite(currentTime)) return
+     const lastTime = this.ctx.$config.dopameDesktop && !this.lastSyncTime ? this.startTime : this.lastSyncTime
+-    if (Math.abs(lastTime - currentTime) < 1) return
++    if (!force && Math.abs(lastTime - currentTime) < 1) return
+ 
+     this.lastSyncTime = currentTime
+     const listeningTimeToAdd = Math.max(0, Math.floor(this.listeningTimeSinceSync))
+@@ -342,8 +354,9 @@
+ 
+     this.listeningTimeSinceSync = 0
+     const sessionId = this.currentSessionId
+-    this.progressSync = Promise.resolve(this.progressSync)
++    const saved = Promise.resolve(this.progressSync)
+       .then(() => this.ctx.$axios.$post(`/api/session/${sessionId}/sync`, syncData, { timeout: 2000, progress: false }))
++    this.progressSync = saved
+       .then(() => {
+         this.failedProgressSyncs = 0
+       })
+@@ -356,6 +369,7 @@
+           this.failedProgressSyncs = 0
+         }
+       })
++    if (force) return saved
+   }
+ 
+   stopPlayInterval() {

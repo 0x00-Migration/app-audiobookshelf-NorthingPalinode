@@ -3,13 +3,14 @@
   "type": "app",
   "id": "audiobookshelf",
   "label": "Audiobookshelf",
-  "icon": "upstream/client/static/icon.svg",
+  "icon": "assets/audiobookshelf.svg",
   "entry": "/",
   "framework": "none",
   "size": [
     1200,
     840
   ],
+  "heapMb": 1024,
   "backend": {
     "entry": "src/server.js",
     "port": 3000,
@@ -233,7 +234,7 @@
     },
     {
       "name": "read_audiobook",
-      "description": "Read a book’s current metadata, cover availability, up to 100 chapter timestamps, and saved playback position.",
+      "description": "Read audiobook metadata, chapters, the current player position and the separately saved progress.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -315,6 +316,10 @@
           "currentTime": {
             "type": "number",
             "minimum": 0
+          },
+          "savedTime": {
+            "type": "number",
+            "minimum": 0
           }
         },
         "required": [
@@ -326,7 +331,8 @@
           "coverAvailable",
           "chapters",
           "chapterCount",
-          "currentTime"
+          "currentTime",
+          "savedTime"
         ],
         "additionalProperties": false
       },
@@ -377,6 +383,46 @@
           "itemId",
           "title",
           "startedAt"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "toolRisk": "risky"
+      }
+    },
+    {
+      "name": "pause_audiobook",
+      "description": "Pause the active audiobook and wait for its listening position to be saved. The book ID must match the active player.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        },
+        "required": [
+          "itemId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "currentTime": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "itemId",
+          "currentTime"
         ],
         "additionalProperties": false
       },
@@ -516,6 +562,81 @@
       },
       "annotations": {
         "toolRisk": "risky"
+      }
+    },
+    {
+      "name": "list_audiobook_collections",
+      "description": "Read the audiobook collections in a library, including their book IDs. Page starts at zero.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          }
+        },
+        "required": [
+          "libraryId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "collectionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "name": {
+                  "type": "string"
+                },
+                "bookIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 96
+                  }
+                }
+              },
+              "required": [
+                "collectionId",
+                "name",
+                "bookIds"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "collections",
+          "total",
+          "page"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "toolRisk": "readOnly"
       }
     }
   ]

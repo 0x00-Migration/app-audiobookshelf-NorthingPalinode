@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { connect } from 'node:net'
 import { access, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -30,10 +31,20 @@ let child
 let stopping = false
 let phase = 'starting'
 const close = await listen({ socket, upstreamSocket, startupDocument, status: () => ({ phase }) })
+function stopChild() {
+  const running = child
+  if (!running?.pid) return
+  const deadline = setTimeout(() => running.kill('SIGKILL'), 2000)
+  deadline.unref()
+  running.once('exit', () => clearTimeout(deadline))
+  running.kill('SIGINT')
+}
+
 function stop() {
+  if (stopping) return
   stopping = true
   close()
-  child?.kill('SIGINT')
+  stopChild()
 }
 process.once('SIGINT', stop)
 process.once('SIGTERM', stop)
@@ -42,7 +53,10 @@ function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const running = spawn(command, args, { stdio: 'inherit', ...options })
     child = running
-    running.once('error', reject)
+    running.once('error', (error) => {
+      child = undefined
+      reject(error)
+    })
     running.once('exit', (code, signal) => {
       child = undefined
       if (code === 0 || stopping) resolve()
@@ -85,6 +99,7 @@ async function initialize() {
     env: {
       ...process.env,
       NODE_ENV: 'production',
+      LD_LIBRARY_PATH: [join(release, 'lib'), process.env.LD_LIBRARY_PATH].filter(Boolean).join(':'),
       SOURCE: 'dopame',
       SKIP_BINARIES_CHECK: '1',
       CONFIG_PATH: config,
@@ -98,16 +113,27 @@ async function initialize() {
   })
 
   async function waitForBackend() {
-    for (let attempt = 0; attempt < 1200 && !stopping; attempt++) {
-      try {
-        await access(upstreamSocket)
+    const deadline = Date.now() + 120000
+    while (!stopping && phase === 'starting' && Date.now() < deadline) {
+      const ready = await new Promise((resolve) => {
+        const probe = connect(upstreamSocket)
+        probe.once('connect', () => {
+          probe.destroy()
+          resolve(true)
+        })
+        probe.once('error', () => resolve(false))
+        probe.setTimeout(1000, () => {
+          probe.destroy()
+          resolve(false)
+        })
+      })
+      if (ready && !stopping && phase === 'starting') {
         phase = 'ready'
         return
-      } catch {
-        await delay(100)
       }
+      await delay(100)
     }
-    if (!stopping) throw new Error('Audiobookshelf did not open its private socket.')
+    if (!stopping && phase === 'starting') throw new Error('Audiobookshelf did not accept a private socket connection.')
   }
 
   await Promise.race([waitForBackend(), server])
@@ -120,7 +146,7 @@ try {
 } catch (error) {
   if (!stopping) {
     phase = 'failed'
-    child?.kill('SIGINT')
+    stopChild()
     console.error('[Audiobookshelf] ' + error.message)
   }
 }
