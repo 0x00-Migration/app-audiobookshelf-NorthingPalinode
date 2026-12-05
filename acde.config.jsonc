@@ -6,13 +6,517 @@
   "icon": "upstream/client/static/icon.svg",
   "entry": "/",
   "framework": "none",
-  "size": [1200, 840],
+  "size": [
+    1200,
+    840
+  ],
   "backend": {
     "entry": "src/server.js",
     "port": 3000,
     "files": [
+      "src/startup.html",
       "runtime-assets/audiobookshelf-linux-x64.tar.gz",
       "runtime-assets/audiobookshelf-linux-x64.sha256"
     ]
-  }
+  },
+  "actions": [
+    {
+      "name": "list_audiobook_libraries",
+      "description": "List audiobook libraries and their IDs for use by the other actions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "libraryId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                }
+              },
+              "required": [
+                "libraryId",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "libraries"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "toolRisk": "readOnly"
+      }
+    },
+    {
+      "name": "create_audiobook_library",
+      "description": "Create a local audiobook library inside Audiobookshelf’s private app data.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "libraryId",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "toolRisk": "risky"
+      }
+    },
+    {
+      "name": "scan_audiobook_library",
+      "description": "Scan an existing local audiobook library and wait for the scanner to finish. Requires administrator access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        },
+        "required": [
+          "libraryId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "finishedAt": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "libraryId",
+          "finishedAt"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "toolRisk": "risky",
+        "longRunning": true
+      }
+    },
+    {
+      "name": "list_audiobooks",
+      "description": "List books, IDs, authors and duration from one audiobook library. Page starts at zero and contains up to 30 books.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          }
+        },
+        "required": [
+          "libraryId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "books": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "libraryId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 3000
+                },
+                "authorDisplay": {
+                  "type": "string",
+                  "description": "Author names as displayed in the library."
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "itemId",
+                "libraryId",
+                "title",
+                "authorDisplay",
+                "duration"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total": {
+            "type": "number",
+            "minimum": 0
+          },
+          "page": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "books",
+          "total",
+          "page"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "toolRisk": "readOnly"
+      }
+    },
+    {
+      "name": "read_audiobook",
+      "description": "Read a book’s current metadata, cover availability, up to 100 chapter timestamps, and saved playback position.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        },
+        "required": [
+          "itemId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0
+          },
+          "coverAvailable": {
+            "type": "boolean"
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 3000
+                },
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "title",
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "chapterCount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "currentTime": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "itemId",
+          "libraryId",
+          "title",
+          "authors",
+          "duration",
+          "coverAvailable",
+          "chapters",
+          "chapterCount",
+          "currentTime"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "toolRisk": "readOnly"
+      }
+    },
+    {
+      "name": "play_audiobook",
+      "description": "Start audio playback in the Audiobookshelf window from the saved position, or from an explicitly supplied timestamp in seconds.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "fromSeconds": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "itemId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          },
+          "startedAt": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "itemId",
+          "title",
+          "startedAt"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "toolRisk": "risky"
+      }
+    },
+    {
+      "name": "update_audiobook_metadata",
+      "description": "Save a new title and ordered author list for an existing book. The earlier title and authors remain available in metadata history.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "itemId",
+          "title",
+          "authors"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "required": [
+          "itemId",
+          "title",
+          "authors"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "toolRisk": "risky"
+      }
+    },
+    {
+      "name": "create_audiobook_collection",
+      "description": "Create a named collection and add the specified audiobooks from one library.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "bookIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 30
+          }
+        },
+        "required": [
+          "libraryId",
+          "name",
+          "bookIds"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "collectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "bookIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96
+            }
+          }
+        },
+        "required": [
+          "collectionId",
+          "name",
+          "bookIds"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "toolRisk": "risky"
+      }
+    }
+  ]
 }

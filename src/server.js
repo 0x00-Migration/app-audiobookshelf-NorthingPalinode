@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process'
 import { access, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+import { listen } from './ingress.js'
 
 const data = process.env.ACDE_APP_DATA
 const sockets = process.env.ACDE_APP_SOCKETS
@@ -21,11 +23,16 @@ const config = join(data, 'config')
 const metadata = join(data, 'metadata')
 const libraries = join(data, 'libraries')
 const socket = join(sockets, (process.env.PORT || '3000') + '.sock')
+const upstreamSocket = join(sockets, 'abs.sock')
+const startupDocument = await readFile(new URL('./startup.html', import.meta.url))
 
 let child
 let stopping = false
+let phase = 'starting'
+const close = await listen({ socket, upstreamSocket, startupDocument, status: () => ({ phase }) })
 function stop() {
   stopping = true
+  close()
   child?.kill('SIGINT')
 }
 process.once('SIGINT', stop)
@@ -68,10 +75,12 @@ async function installRelease() {
   }
 }
 
-await Promise.all([config, metadata, libraries, releases].map((path) => mkdir(path, { recursive: true, mode: 0o700 })))
-await installRelease()
-if (!stopping) {
-  await run(join(release, 'bin', 'node'), [join(release, 'app', 'dist-server', 'index.js')], {
+async function initialize() {
+  await Promise.all([config, metadata, libraries, releases].map((path) => mkdir(path, { recursive: true, mode: 0o700 })))
+  await installRelease()
+  if (stopping) return
+
+  const server = run(join(release, 'bin', 'node'), [join(release, 'app', 'dist-server', 'index.js')], {
     cwd: join(release, 'app'),
     env: {
       ...process.env,
@@ -84,8 +93,34 @@ if (!stopping) {
       FFMPEG_PATH: join(release, 'bin', 'ffmpeg'),
       FFPROBE_PATH: join(release, 'bin', 'ffprobe'),
       ROUTER_BASE_PATH: '/audiobookshelf',
-      HOST: 'unix/' + socket
+      HOST: 'unix/' + upstreamSocket
     }
   })
+
+  async function waitForBackend() {
+    for (let attempt = 0; attempt < 300 && !stopping; attempt++) {
+      try {
+        await access(upstreamSocket)
+        phase = 'ready'
+        return
+      } catch {
+        await delay(100)
+      }
+    }
+    if (!stopping) throw new Error('Audiobookshelf did not open its private socket.')
+  }
+
+  await Promise.race([waitForBackend(), server])
+  await server
   if (!stopping) throw new Error('Audiobookshelf stopped while the window was open.')
+}
+
+try {
+  await initialize()
+} catch (error) {
+  if (!stopping) {
+    phase = 'failed'
+    child?.kill('SIGINT')
+    console.error('[Audiobookshelf] ' + error.message)
+  }
 }

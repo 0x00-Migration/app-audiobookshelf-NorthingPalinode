@@ -1,0 +1,208 @@
+diff --git a/client/components/cards/LazyBookCard.vue b/client/components/cards/LazyBookCard.vue
+index 51f657d..deb143c 100644
+--- a/client/components/cards/LazyBookCard.vue
++++ b/client/components/cards/LazyBookCard.vue
+@@ -1,5 +1,5 @@
+ <template>
+-  <div ref="card" :id="`book-card-${index}`" tabindex="0" :style="{ minWidth: coverWidth + 'px', maxWidth: coverWidth + 'px' }" class="absolute rounded-xs z-10 cursor-pointer" @mousedown.prevent @mouseup.prevent @mousemove.prevent @mouseover="mouseover" @mouseleave="mouseleave" @click="clickCard">
++  <div ref="card" :id="`book-card-${index}`" tabindex="0" :role="isSelectionMode ? 'button' : 'link'" :aria-label="displayTitle || title" @keydown.enter.self.prevent="clickCard" @keydown.space.self.prevent="clickCard" :style="{ minWidth: coverWidth + 'px', maxWidth: coverWidth + 'px' }" class="absolute rounded-xs z-10 cursor-pointer" @mousedown.prevent @mouseup.prevent @mousemove.prevent @mouseover="mouseover" @mouseleave="mouseleave" @click="clickCard">
+     <div :id="`cover-area-${index}`" class="relative w-full top-0 left-0 rounded-sm overflow-hidden z-10 bg-primary box-shadow-book" :style="{ height: coverHeight + 'px ' }">
+       <!-- When cover image does not fill -->
+       <div cy-id="coverBg" v-show="showCoverBg" class="absolute top-0 left-0 w-full h-full overflow-hidden rounded-xs bg-primary">
+diff --git a/client/components/tables/ChaptersTable.vue b/client/components/tables/ChaptersTable.vue
+index 46e84f8..b2bec18 100644
+--- a/client/components/tables/ChaptersTable.vue
++++ b/client/components/tables/ChaptersTable.vue
+@@ -1,13 +1,12 @@
+ <template>
+   <div class="w-full my-2">
+-    <div class="w-full bg-primary px-6 py-2 flex items-center cursor-pointer" @click.stop="clickBar">
+-      <p class="pr-4">{{ $strings.HeaderChapters }}</p>
+-      <span class="bg-black-400 rounded-xl py-1 px-2 text-sm font-mono">{{ chapters.length }}</span>
++    <div class="w-full bg-primary px-6 py-2 flex items-center">
++      <button type="button" class="pr-4 py-2 cursor-pointer" :disabled="keepOpen" :aria-expanded="expanded || keepOpen" @click.stop="clickBar">
++        {{ $strings.HeaderChapters }} ({{ chapters.length }})
++      </button>
+       <div class="grow" />
+       <ui-btn v-if="userCanUpdate" small :to="`/audiobook/${libraryItemId}/chapters`" color="bg-primary" class="mr-2" @click="clickEditChapters">{{ $strings.ButtonEditChapters }}</ui-btn>
+-      <div v-if="!keepOpen" class="cursor-pointer h-10 w-10 rounded-full hover:bg-black-400 flex justify-center items-center duration-500" :class="expanded ? 'transform rotate-180' : ''">
+-        <span class="material-symbols text-4xl">&#xe313;</span>
+-      </div>
++
+     </div>
+     <transition name="slide">
+       <table class="text-sm tracksTable" v-show="expanded || keepOpen">
+@@ -24,8 +23,10 @@
+           <td dir="auto">
+             {{ chapter.title }}
+           </td>
+-          <td class="font-mono text-center hover:underline cursor-pointer" @click.stop="goToTimestamp(chapter.start)">
+-            {{ $secondsToTimestamp(chapter.start) }}
++          <td class="font-mono text-center">
++            <button type="button" class="hover:underline cursor-pointer px-2 py-1" :aria-label="'Play ' + chapter.title + ' at ' + $secondsToTimestamp(chapter.start)" @click.stop="goToTimestamp(chapter.start)">
++              {{ $secondsToTimestamp(chapter.start) }}
++            </button>
+           </td>
+           <td class="font-mono text-center">
+             {{ $secondsToTimestamp(Math.max(0, chapter.end - chapter.start)) }}
+diff --git a/client/layouts/default.vue b/client/layouts/default.vue
+index 75753b2..6d63440 100644
+--- a/client/layouts/default.vue
++++ b/client/layouts/default.vue
+@@ -564,6 +564,7 @@ export default {
+       this.$store.commit('globals/updateWindowSize', { width: window.innerWidth, height: window.innerHeight })
+     },
+     checkVersionUpdate() {
++      if (this.$config.dopameDesktop) return
+       this.$store
+         .dispatch('checkForUpdate')
+         .then((res) => {
+diff --git a/client/pages/item/_id/index.vue b/client/pages/item/_id/index.vue
+index 1d8f0f2..8ac06eb 100644
+--- a/client/pages/item/_id/index.vue
++++ b/client/pages/item/_id/index.vue
+@@ -82,7 +82,7 @@
+           <!-- Icon buttons -->
+           <div class="flex items-center justify-center md:justify-start pt-4">
+             <ui-btn v-if="showPlayButton" :disabled="isStreaming" color="bg-success" :padding-x="4" small class="flex items-center h-9 mr-2" @click="playItem">
+-              <span v-show="!isStreaming" class="material-symbols fill text-2xl -ml-2 pr-1 text-white">&#xe037;</span>
++              <span v-show="!isStreaming" class="material-symbols fill text-2xl -ml-2 pr-1 text-white" aria-hidden="true">&#xe037;</span>
+               {{ isStreaming ? $strings.ButtonPlaying : $strings.ButtonPlay }}
+             </ui-btn>
+ 
+@@ -128,6 +128,15 @@
+             <button v-if="isDescriptionClamped" class="py-0.5 flex items-center text-slate-300 hover:text-white" @click="showFullDescription = !showFullDescription">{{ showFullDescription ? $strings.ButtonReadLess : $strings.ButtonReadMore }} <span class="material-symbols text-xl pl-1" v-html="showFullDescription ? 'expand_less' : '&#xe313;'" /></button>
+           </div>
+ 
++          <content-dopame-book-tools
++            v-if="$config.dopameDesktop && !isPodcast && duration > 0"
++            :key="libraryItemId"
++            :book="libraryItem"
++            :position="$store.getters['user/getUserMediaProgress'](libraryItemId)?.currentTime || 0"
++            :can-edit="userCanUpdate"
++            @play="playListeningPlan"
++          />
++
+           <tables-chapters-table v-if="chapters.length" :library-item="libraryItem" class="mt-6" />
+ 
+           <tables-tracks-table v-if="tracks.length" :title="$strings.LabelStatsAudioTracks" :tracks="tracksWithAudioFile" :is-file="isFile" :library-item-id="libraryItemId" class="mt-6" />
+@@ -530,7 +539,10 @@ export default {
+           this.$toast.error(updatePayload.isFinished ? this.$strings.ToastItemMarkedAsFinishedFailed : this.$strings.ToastItemMarkedAsNotFinishedFailed)
+         })
+     },
+-    playItem(startTime = null) {
++    playListeningPlan(startTime) {
++      this.playItem(startTime, true)
++    },
++    playItem(startTime = null, playAfterSeek = false) {
+       let episodeId = null
+       const queueItems = []
+       if (this.isPodcast) {
+@@ -581,6 +593,7 @@ export default {
+         libraryItemId: this.libraryItem.id,
+         episodeId,
+         startTime,
++        playAfterSeek: playAfterSeek === true,
+         queueItems
+       })
+     },
+diff --git a/client/pages/login.vue b/client/pages/login.vue
+index cec150e..c951cb2 100644
+--- a/client/pages/login.vue
++++ b/client/pages/login.vue
+@@ -12,10 +12,10 @@
+         <p class="text-center text-lg font-semibold">{{ $strings.MessageServerCouldNotBeReached }}</p>
+       </div>
+       <div v-else-if="showInitScreen" class="w-full max-w-lg px-4 md:px-8 pb-8 pt-4">
+-        <p class="text-3xl text-white text-center mb-4">Initial Server Setup</p>
++        <h2 id="initial-setup" class="text-3xl text-white text-center mb-4">Initial Server Setup</h2>
+         <div class="w-full h-px bg-white/10 my-4" />
+ 
+-        <form @submit.prevent="submitServerSetup">
++        <form aria-labelledby="initial-setup" @submit.prevent="submitServerSetup">
+           <p class="text-lg font-semibold mb-2 pl-1 text-center">Create Root User</p>
+           <ui-text-input-with-label v-model.trim="newRoot.username" label="Username" autocomplete="username" :disabled="processing" class="w-full mb-3 text-sm" />
+           <ui-text-input-with-label v-model="newRoot.password" label="Password" type="password" autocomplete="new-password" :disabled="processing" class="w-full mb-3 text-sm" />
+@@ -38,7 +38,7 @@
+ 
+           <p v-if="loginCustomMessage" class="py-2 default-style mb-2" v-html="loginCustomMessage"></p>
+ 
+-          <p v-if="error" class="text-error text-center py-2">{{ error }}</p>
++          <p v-if="error" role="alert" class="text-error text-center py-2">{{ error }}</p>
+ 
+           <div v-if="showNewAuthSystemMessage" class="mb-4">
+             <widgets-alert type="warning">
+@@ -50,11 +50,11 @@
+           </div>
+ 
+           <form v-show="login_local" @submit.prevent="submitForm">
+-            <label class="text-xs text-gray-300 uppercase">{{ $strings.LabelUsername }}</label>
+-            <ui-text-input v-model.trim="username" autocomplete="username" :disabled="processing" class="mb-3 w-full" inputName="username" />
++            <label for="abs-login-name" class="text-xs text-gray-300 uppercase">{{ $strings.LabelUsername }}</label>
++            <ui-text-input v-model.trim="username" autocomplete="username" :disabled="processing" class="mb-3 w-full" input-id="abs-login-name" inputName="username" />
+ 
+-            <label class="text-xs text-gray-300 uppercase">{{ $strings.LabelPassword }}</label>
+-            <ui-text-input v-model.trim="password" type="password" autocomplete="current-password" :disabled="processing" class="w-full mb-3" inputName="password" />
++            <label for="abs-login-password" class="text-xs text-gray-300 uppercase">{{ $strings.LabelPassword }}</label>
++            <ui-text-input v-model.trim="password" type="password" autocomplete="current-password" :disabled="processing" class="w-full mb-3" input-id="abs-login-password" inputName="password" />
+             <div class="w-full flex justify-end py-3">
+               <ui-btn type="submit" :disabled="processing" color="bg-primary" class="leading-none">{{ processing ? 'Checking...' : $strings.ButtonSubmit }}</ui-btn>
+             </div>
+@@ -152,6 +152,10 @@ export default {
+         return
+       }
+       if (!this.newRoot.password) {
++        if (this.$config.dopameDesktop) {
++          this.$toast.error('Choose an administrator password.')
++          return
++        }
+         if (!confirm('Are you sure you want to create the root user with no password?')) {
+           return
+         }
+diff --git a/server/routers/ApiRouter.js b/server/routers/ApiRouter.js
+index 9a184aa..57820e8 100644
+--- a/server/routers/ApiRouter.js
++++ b/server/routers/ApiRouter.js
+@@ -3,6 +3,7 @@ const Path = require('path')
+ const sequelize = require('sequelize')
+ 
+ const Logger = require('../Logger')
++const { editMedia, endpoint, registerDopameRoutes } = require('../dopame/quality')
+ const Database = require('../Database')
+ const SocketAuthority = require('../SocketAuthority')
+ 
+@@ -63,6 +64,7 @@ class ApiRouter {
+   }
+ 
+   init() {
++    if (global.Source === 'dopame') registerDopameRoutes(this)
+     //
+     // Library Routes
+     //
+@@ -109,7 +111,10 @@ class ApiRouter {
+     this.router.get('/items/:id', LibraryItemController.middleware.bind(this), LibraryItemController.findOne.bind(this))
+     this.router.delete('/items/:id', LibraryItemController.middleware.bind(this), LibraryItemController.delete.bind(this))
+     this.router.get('/items/:id/download', LibraryItemController.middleware.bind(this), LibraryItemController.download.bind(this))
+-    this.router.patch('/items/:id/media', LibraryItemController.middleware.bind(this), LibraryItemController.updateMedia.bind(this))
++    const updateItemMedia = global.Source === 'dopame'
++      ? endpoint((req, res) => editMedia(this, req, res))
++      : LibraryItemController.updateMedia.bind(this)
++    this.router.patch('/items/:id/media', LibraryItemController.middleware.bind(this), updateItemMedia)
+     this.router.get('/items/:id/cover', LibraryItemController.getCover.bind(this))
+     this.router.post('/items/:id/cover', LibraryItemController.middleware.bind(this), requireUploadPermission, fileUploadParser, LibraryItemController.uploadCover.bind(this))
+     this.router.patch('/items/:id/cover', LibraryItemController.middleware.bind(this), LibraryItemController.updateCover.bind(this))
+diff --git a/client/components/app/MediaPlayerContainer.vue b/client/components/app/MediaPlayerContainer.vue
+--- a/client/components/app/MediaPlayerContainer.vue
++++ b/client/components/app/MediaPlayerContainer.vue
+@@ -501,9 +501,11 @@
+       const libraryItemId = payload.libraryItemId
+       const episodeId = payload.episodeId || null
+ 
++      payload.onPlayer?.(() => this.playerHandler.getCurrentTime())
+       if (this.playerHandler.libraryItemId == libraryItemId && this.playerHandler.episodeId == episodeId) {
+         if (payload.startTime !== null && !isNaN(payload.startTime)) {
+           this.seek(payload.startTime)
++          if (payload.playAfterSeek && !this.isPlaying) this.playerHandler.play()
+         } else {
+           this.playerHandler.play()
+         }

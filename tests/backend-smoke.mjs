@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
+import { listeningPlan } from '../src/quality/plan.mjs'
 
 const packagePath = resolve(process.argv[2] || '.acde')
 const profile = await mkdtemp(join(tmpdir(), 'abs-smoke-'))
@@ -87,6 +88,7 @@ async function login() {
   const response = await json('/login', { method: 'POST', json: credentials })
   assert.ok(response.user.accessToken)
   token = response.user.accessToken
+  return response
 }
 
 try {
@@ -98,12 +100,13 @@ try {
   await checked('/init', { method: 'POST', json: { newRoot: credentials } })
   await login()
 
-  const library = await json('/api/libraries', { method: 'POST', json: { name: 'Listening Room', mediaType: 'book', folders: [] } })
+  const library = await json('/api/libraries', { method: 'POST', json: { name: 'Listening Room', mediaType: 'book', folders: [], settings: { disableWatcher: true } } })
   assert.equal(library.folders.length, 1)
   const folder = library.folders[0]
   assert.ok(folder.fullPath.startsWith(join(data, 'libraries') + '/'))
   assert.ok((await stat(folder.fullPath)).isDirectory())
-  console.log('PASS password-protected setup and managed library')
+  await checked('/api/settings', { method: 'PATCH', json: { timeFormat: 'h:mm a' } })
+  console.log('PASS password-protected setup, managed library and saving a server setting')
 
   const [release] = await readdir(join(data, 'releases'))
   const fixture = join(profile, 'Harbor Signal.mp3')
@@ -118,7 +121,9 @@ try {
   form.set('folder', folder.id)
   form.set('0', Bun.file(fixture), 'Harbor Signal.mp3')
   await checked('/api/upload', { method: 'POST', body: form })
-  await checked('/api/libraries/' + library.id + '/scan', { method: 'POST' })
+  const scan = await json('/api/dopame/libraries/' + library.id + '/scan', { method: 'POST' })
+  assert.equal(scan.libraryId, library.id)
+  assert.ok(scan.finishedAt > 0)
   const [book] = await waitFor(async () => {
     const { results } = await json('/api/libraries/' + library.id + '/items')
     return results.length === 1 && results
@@ -133,7 +138,34 @@ try {
   const cover = await checked(bookPath + '/cover?raw=1')
   assert.match(cover.headers.get('content-type'), /^image\//)
   assert.ok((await cover.arrayBuffer()).byteLength > 1000)
-  console.log('PASS multipart upload, scan, embedded cover and three chapters')
+  console.log('PASS multipart upload, awaited scan, embedded cover and three chapters')
+
+  const feature = '/api/dopame/items/' + book.id
+  assert.deepEqual((await json(feature + '/integrity')).tracks, [{ name: 'Harbor Signal.mp3', status: 'ok' }])
+  const budget = listeningPlan(145, [{ title: 'Opening', start: 0, end: 90 }, { title: 'Next', start: 90, end: 145 }], 30, 1, 1)
+  assert.deepEqual(budget.segments, [{ name: 'Opening', from: 30, to: 90, complete: true }])
+  assert.equal(budget.remaining, 55)
+  const partial = listeningPlan(200, [{ title: 'Chapter', start: 10, end: 180 }], 0, 1, 1.25)
+  assert.deepEqual(partial.segments, [
+    { name: 'Audio between chapters', from: 0, to: 10, complete: true },
+    { name: 'Chapter', from: 10, to: 75, complete: false }
+  ])
+  assert.equal(listeningPlan(61, [], 61, 1, 1).segments.length, 0)
+  assert.equal(listeningPlan(100, [], 0, 0, 1), null)
+
+  form.set('title', 'Harbor Signal Copy')
+  await checked('/api/upload', { method: 'POST', body: form })
+  await checked('/api/dopame/libraries/' + library.id + '/scan', { method: 'POST' })
+  const books = (await json('/api/libraries/' + library.id + '/items')).results
+  const copy = books.find((entry) => entry.id !== book.id)
+  assert.ok(copy)
+  assert.deepEqual((await json(feature + '/duplicates')).matches.map(({ id }) => id), [copy.id])
+  const copyDetail = await json('/api/items/' + copy.id + '?expanded=1')
+  const trackToCorrupt = copyDetail.media.audioFiles[0].metadata.path
+  await writeFile(trackToCorrupt, new Uint8Array((await stat(trackToCorrupt)).size))
+  assert.deepEqual((await json(feature + '/duplicates')).matches, [])
+  assert.equal((await json('/api/dopame/items/' + copy.id + '/integrity')).tracks[0].status, 'decode_error')
+  console.log('PASS positive and negative integrity checks, exact duplicate detection and listening plan boundaries')
 
   const play = () => json(bookPath + '/play', {
     method: 'POST',
@@ -159,13 +191,22 @@ try {
 
   await stop()
   assert.equal((await start()).isInit, true)
-  await login()
+  const signedInAfterRestart = await login()
+  assert.equal(signedInAfterRestart.serverSettings.timeFormat, 'h:mm a')
   const renamed = await json(bookPath + '?expanded=1')
   assert.equal(renamed.media.metadata.title, 'Harbor Signal Revised')
   assert.deepEqual(renamed.media.metadata.authors.map(({ name }) => name), ['Avery Coast'])
   assert.deepEqual((await json('/api/collections/' + collection.id)).books.map(({ id }) => id), [book.id])
   assert.equal((await play()).currentTime, 23)
-  console.log('PASS byte-exact MP3 Range and persistent playback, metadata and collection after backend restart')
+  const history = await json(feature + '/history')
+  assert.deepEqual(history.current, { title: 'Harbor Signal Revised', authors: ['Avery Coast'] })
+  assert.deepEqual(history.revisions[0].metadata, { title: 'Harbor Signal', authors: ['Fixture Author'] })
+  await checked(feature + '/history/' + history.revisions[0].id + '/restore', { method: 'POST' })
+  const restored = await json(feature + '/history')
+  assert.deepEqual(restored.current, history.revisions[0].metadata)
+  assert.deepEqual(restored.revisions[0].metadata, history.current)
+  console.log('PASS metadata history, restore and recoverability after restart')
+  console.log('PASS byte-exact MP3 Range and persistent playback, metadata, collection and server setting after backend restart')
 } finally {
   await stop()
   await rm(profile, { recursive: true, force: true })

@@ -46,6 +46,11 @@ git -C upstream archive "$upstream_commit" | tar -xf - -C "$work/source"
 for patch in "$PWD"/patches/*.patch; do
   (cd "$work/source" && patch --batch --forward --fuzz=0 -p1 -i "$patch")
 done
+mkdir -p "$work/source/server/dopame"
+cp src/quality/backend.cjs "$work/source/server/dopame/quality.js"
+cp src/quality/DopameBookTools.vue "$work/source/client/components/content/"
+mkdir -p "$work/source/client/utils"
+cp src/quality/plan.mjs "$work/source/client/utils/dopame-plan.mjs"
 tar -xJf "$cache/node.tar.xz" -C "$work/tools/node" --strip-components=1
 tar -xJf "$cache/ffmpeg-shared.tar.xz" -C "$work/tools/ffmpeg" --strip-components=1
 export PATH="$work/tools/node/bin:$PATH"

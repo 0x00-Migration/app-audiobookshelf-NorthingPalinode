@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audiobookshelf</title>
+  <style>
+    :root { color-scheme: dark; background: #1e1e1e; color: #fff; font: 16px system-ui, sans-serif; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; }
+    main { max-width: 390px; padding: 24px; }
+    h1 { margin: 0; }
+    p { line-height: 1.45; }
+    button { padding: 5px 12px; }
+  </style>
+  <script src="/audiobookshelf/startup.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Audiobookshelf</h1>
+    <p id="status" role="status">Preparing the local audiobook library…</p>
+    <button type="button" id="retry" hidden>Check again</button>
+  </main>
+</body>
+</html>
