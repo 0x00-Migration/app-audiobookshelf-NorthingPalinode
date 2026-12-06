@@ -6,15 +6,11 @@
 
 适用于 Linux x86_64 版 Dopame OS。赛事从截止时的 `main` 重新构建 `.acde/`，其中包含 `package.json`、`web/` 和 `backend/`。自行安装时也可用这份包目录生成本地归档。
 
-1. 完成下方标准构建，取得 `.acde/`。赛事安装使用主办方从源码重建的包。
-2. 本机的包目录为 `${XDG_DATA_HOME:-$HOME/.local/share}/acde/packages`。如果镜像的「文件」允许访问该目录，可将 `audiobookshelf` 文件夹复制进去。2026-11-22 测试镜像的文件管理器拒绝进入此路径，本机可在安装包所在目录执行以下命令。
-3. 安装后从桌面「应用」打开 **Audiobookshelf**。若列表还未刷新，注销并重新登录一次。首次打开会显示准备状态，随后出现 **Initial Server Setup**。填写管理员账号和密码，提交后登录。
+1. 使用赛事重建的包。自测也可从同一提交的 Actions 构建产物中获取包含 `package.json`、`web/` 和 `backend/` 的目录。
+2. 评测环境安装完包后，从「应用」列表直接打开 **Audiobookshelf**。手动放置包时，在支持访问隐藏目录的 Dopame 文件管理器中将包目录命名为 `audiobookshelf`，放进主目录下的 `.local/share/acde/packages/`。最终路径应为 `~/.local/share/acde/packages/audiobookshelf/package.json`。
+3. 首次打开会显示准备状态，随后出现 **Initial Server Setup**。填写管理员账号和密码并提交，再用该账号登录。
 
-```sh
-packages="${XDG_DATA_HOME:-$HOME/.local/share}/acde/packages"
-mkdir -p "$packages/audiobookshelf"
-cp -a .acde/. "$packages/audiobookshelf/"
-```
+2026-11-22 测试镜像的文件管理器曾阻止进入隐藏安装目录。该镜像需使用系统提供的安装流程预先放置包。
 
 Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可离线进行，Dopame OS 自带的 `tar` 用于首次启动时展开包内运行文件。[Dopame 本机安装文档](https://docs.dopame.ai/zh/guide/install/)
 
@@ -26,7 +22,7 @@ Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可
 4. **修改元数据**。点书详情的 **Edit**，修改标题。在 **Authors** 输入新作者并按 **Enter** 添加。移除需要替换的旧作者，再点 **Save & Close**。回到书架核对显示结果。
 5. **新建合集并加入书**。点书详情的 **More → Collections**，在底部输入合集名并点 **Create**。从左侧 **Collections** 打开新合集，确认其中有这本书。关窗重开后再核对书库、标题、合集和续播位置。会话过期时先用原账号重新登录。
 
-可使用评测方的 MP3，或在开发环境运行 `bash tests/make-fixture.sh "/tmp/Harbor Signal.mp3"` 生成。生成脚本需要带 `libmp3lame` 的 FFmpeg，可用 `FFMPEG` 指向该程序。样本作者为 **Fixture Author**，含封面，章节起点为 0:00、0:18 和 0:41。第二轮可使用新书库和新合集名。
+可使用评测方的 MP3，或在开发环境运行 `bash tests/make-fixture.sh "/tmp/Harbor Signal.mp3"` 生成。生成脚本需要带 `libmp3lame` 的 FFmpeg，可用 `FFMPEG` 指向该程序。样本作者为 **Fixture Author**，含封面，章节起点为 0:00、0:18 和 0:41。完成第一轮后关闭所有应用窗口。第二轮保留同一账号、书库、书目与合集，先读回首轮作者、标题、封面、章节、进度与合集成员，再播放、跳章、修改元数据并创建第二个合集。
 
 ## 新功能
 
@@ -39,9 +35,13 @@ Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可
 | 标题和作者历史 | 修改并保存标题及作者，关窗重开后点 **View metadata history**，选择 **Review restore → Restore title and authors**。旧值恢复后，再展开历史可找到恢复前的版本。每本书最多保存 20 条。 |
 | 按预算安排收听 | 点 **Generate listening plan**，按当前进度、可用分钟和计划倍速列出本次章节范围、停止位置及剩余时长。用 **Play from planned start** 从计算出的起点播放。计划倍速用于计算，播放倍速在播放器中设置。 |
 
-## 总管
+## 总管能操作
 
-总管运行任务时使用下表的应用动作和当前登录账号。写操作遵循系统审批规则。首次管理员设置和文件导入由用户在应用中完成。界面上的命名、角色和焦点顺序也可供语义导航。动作需要支持 `acde:actions` 的系统版本。2026-11-22 测试镜像没有向应用开放此接口。
+按核心功能清单从 **Initial Server Setup** 开始，用命名的密码框和 **Submit** 完成管理员设置，用 **Libraries** 新建书库。通过 **Upload Media → Choose files → Upload** 导入验收 MP3。用 **Chapters** 检查章节，点击 **Play**、**Next Chapter** 和播放器的关闭控件记录进度。通过 **Edit** 保存标题和作者，再用 **More → Collections** 创建并核对合集。关窗重开后核对书目、合集和进度。
+
+## 总管能调用
+
+总管直接调用时使用下表的应用动作和当前登录账号。写操作遵循系统审批规则。首次管理员设置和文件导入由用户在应用中完成。界面上的命名、角色和焦点顺序也可供语义导航。动作需要支持 `acde:actions` 的系统版本。2026-11-22 测试镜像没有向应用开放此接口。
 
 | 动作 | 对应核心任务 | 测试数据与预期结果 |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ acdev action audiobookshelf list_audiobook_collections '{"libraryId":"替换为�
 - 第一次设置必须选择管理员密码。书库所在路径由应用管理，使用 **Upload Media** 导入现有音频。
 - 通过 HTTP Range 直接播放 MP3。每四秒同步进度，暂停、跳章和关窗时提交播放位置。目标运行时缺少 MediaSource，HLS 转码流无法播放。其他格式及远程客户端连接未列入此次验收。
 - 大书库内的全轨解码和重复音频检查可能需要等待，运行中可点 **Cancel check**。只有能访问该书库的账号能执行检查，改动元数据还需要更新权限。
-- 本机软件仿真中，2026-11-22 官方镜像的后端已启动，前端曾停在空白页。干净系统的一次安装和真实总管调用仍待在当前验收镜像复测。
+- 本机软件仿真中，2026-11-22 官方镜像的后端已启动，前端曾停在空白页。12 月 5 日公开镜像中已验证原生文件选择、MP3 上传、封面、章节、播放时钟和关窗后的进度读回。该镜像的应用运行时报告 PipeWire 创建失败，系统的音频对照有声，应用播放未到达音频输出。请在带有效 PipeWire 输出的目标镜像用同一 MP3 确认出声。真实总管调用仍待验证。
 
 ## 开发和测试
 
@@ -91,10 +91,10 @@ acdev build
 
 可选的本地后端回归为 `bun run test`。
 
-`bun run test` 用临时数据运行包中的真实后端，并生成带封面和章节的样本，覆盖上传、扫描、Range、四项新增功能和后端重启数据回读。桌面回归需要可用的 Dopame acdev 运行时、PipeWire 和验收样本。
+`bun run test` 用临时数据运行包中的真实后端，并生成带封面和章节的样本，覆盖上传、扫描、Range、四项新增功能和后端重启数据回读。桌面回归需要可用的 Dopame acdev 运行时、PipeWire 和验收样本。下面的命令在一个测试配置里检查两轮。用 `--desktop` 指定可用的测试桌面时，可设置 `ABS_REOPEN_NATIVE=1`，让两轮之间完整关闭并重新打开应用窗口。
 
 ```sh
-ABS_FIXTURE_MP3="/path/to/Harbor Signal.mp3" acdev test tests/core-flow.e2e.mjs --workers 1 --timeout 150000
+ABS_FIXTURE_MP3="/path/to/Harbor Signal.mp3" acdev test tests/core-flow.e2e.mjs --workers 1 --timeout 165000
 ```
 
 ## AI 工具与第三方来源
