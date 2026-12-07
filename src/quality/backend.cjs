@@ -207,12 +207,23 @@ async function duplicates(req, res) {
 async function scan(req, res) {
   if (!req.user.isAdminOrUp) return res.sendStatus(403)
   if (LibraryScanner.isLibraryScanning(req.library.id)) return res.status(409).json({ error: 'A scan is already running.' })
-  const before = Number(req.library.lastScan) || 0
-  await LibraryScanner.scan(req.library)
-  await Database.resetLibraryIssuesFilterData(req.library.id)
-  const finishedAt = Number(req.library.lastScan)
+  const library = req.library
+  const before = Number(library.lastScan) || 0
+  // The app's ingress closes this upstream connection when the caller cancels.
+  // Only this request's scanner may be cancelled, while it is still running.
+  const cancel = () => LibraryScanner.setCancelLibraryScan(library.id)
+  if (res.destroyed) return
+  res.once('close', cancel)
+  try {
+    await LibraryScanner.scan(library)
+  } finally {
+    res.off('close', cancel)
+  }
+  await Database.resetLibraryIssuesFilterData(library.id)
+  if (res.destroyed) return
+  const finishedAt = Number(library.lastScan)
   if (!finishedAt || finishedAt <= before) return res.status(409).json({ error: 'The scan did not finish. Check the library activity and retry.' })
-  res.json({ libraryId: req.library.id, finishedAt })
+  res.json({ libraryId: library.id, finishedAt })
 }
 
 function registerDopameRoutes(api) {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
@@ -18,7 +18,7 @@ const credentials = { username: 'fixture-admin', password: randomUUID() }
 let backend
 let token
 
-function request(path, { method = 'GET', json, body, headers = {} } = {}) {
+function request(path, { method = 'GET', json, body, headers = {}, signal = AbortSignal.timeout(7000) } = {}) {
   return fetch(base + path, {
     unix: socket,
     method,
@@ -28,7 +28,7 @@ function request(path, { method = 'GET', json, body, headers = {} } = {}) {
       ...(json !== undefined && { 'Content-Type': 'application/json' }),
       ...headers
     },
-    signal: AbortSignal.timeout(7000)
+    signal
   })
 }
 
@@ -168,6 +168,33 @@ try {
   assert.match(cover.headers.get('content-type'), /^image\//)
   assert.ok((await cover.arrayBuffer()).byteLength > 1000)
   console.log('PASS multipart upload, awaited scan, embedded cover and three chapters')
+
+  const cancellable = await json('/api/libraries', {
+    method: 'POST',
+    json: { name: 'Cancellation fixture', mediaType: 'book', folders: [], settings: { disableWatcher: true } }
+  })
+  const scanPath = '/api/dopame/libraries/' + cancellable.id + '/scan'
+  const initialScan = await json(scanPath, { method: 'POST' })
+  const scanFolder = cancellable.folders[0].fullPath
+  await Promise.all(Array.from({ length: 80 }, async (_, index) => {
+    const bookDirectory = join(scanFolder, 'Cancellation book ' + index)
+    await mkdir(bookDirectory)
+    await link(fixture, join(bookDirectory, 'Chapter 1.mp3'))
+  }))
+  const abort = new AbortController()
+  const disconnected = assert.rejects(request(scanPath, {
+    method: 'POST', signal: AbortSignal.any([abort.signal, AbortSignal.timeout(25000)])
+  }), { name: 'AbortError' })
+  const scanIsActive = async () => (await json('/api/tasks')).tasks.some(task =>
+    task.action === 'library-scan' && task.data.libraryId === cancellable.id
+  )
+  await waitFor(scanIsActive, 'cancellable scan to start')
+  abort.abort()
+  await disconnected
+  await waitFor(async () => !await scanIsActive(), 'cancelled scanner to stop')
+  const afterCancel = await json('/api/libraries/' + cancellable.id)
+  assert.equal(afterCancel.lastScan, initialScan.finishedAt, 'cancelled scan must not record completion')
+  console.log('PASS aborting the scan request cancels the running scanner without recording completion')
 
   const feature = '/api/dopame/items/' + book.id
   assert.deepEqual((await json(feature + '/integrity')).tracks, [{ name: 'Harbor Signal.mp3', status: 'ok' }])

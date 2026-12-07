@@ -47,7 +47,7 @@ Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可
 | --- | --- | --- | --- |
 | `list_audiobook_libraries` | 否 | 1、2 | 登录后列出书库。建库后返回“聆听室”的名称和 `libraryId`。 |
 | `create_audiobook_library` | 否 | 1 | 以 `name=聆听室` 创建书库，返回名称及 ID。 |
-| `scan_audiobook_library` | 否 | 2 | 用户导入样本后传入 `libraryId`。该动作为长任务，等待返回 `finishedAt` 后再查询书目。 |
+| `scan_audiobook_library` | 否 | 2 | 用户导入样本后传入 `libraryId`。该动作为长任务，报告开始和完成状态。取消请求后，扫描器在下一个检查点停止，已写入的书目保留。正常完成时等待 `finishedAt`，再查询书目。 |
 | `list_audiobooks` | 否 | 2 | 用同一 `libraryId` 列出第 0 页，应找到 Harbor Signal、作者和 `itemId`。 |
 | `read_audiobook` | 否 | 2、3、4 | 读取 `itemId`，应有封面和 0、18、41 秒三章。播放时 `currentTime` 是当前位置，`savedTime` 是已保存位置。 |
 | `play_audiobook` | 否 | 3 | 提供 `itemId` 和 `fromSeconds=18`，应在第二章开始播放。关窗重开后省略 `fromSeconds`，应从已保存位置续播。 |
@@ -77,7 +77,7 @@ acdev action audiobookshelf list_audiobook_collections '{"libraryId":"替换为�
 - 第一次设置必须选择管理员密码。书库所在路径由应用管理，使用 **Upload Media** 导入现有音频。
 - 通过 HTTP Range 直接播放 MP3。每四秒同步进度，暂停、跳章和关窗时提交播放位置。目标运行时缺少 MediaSource，HLS 转码流无法播放。其他格式及远程客户端连接未列入此次验收。
 - 大书库内的全轨解码和重复音频检查可能需要等待，运行中可点 **Cancel check**。只有能访问该书库的账号能执行检查，改动元数据还需要更新权限。
-- 在 acdev 1.2.3 开发桌面，用隔离的 PipeWire 会话实测 MP3 有声，播放中直接关窗后可重开续播，同一书库连续完成两轮。12 月 5 日公开镜像曾报告 PipeWire 创建失败，当时可读回进度，应用音频输出为零。请在正式评测镜像复验原生输出和真实总管调用。
+- 在 acdev 1.2.3 开发桌面，用隔离的 PipeWire 会话实测 MP3 有声，播放中直接关窗后可重开续播，同一书库连续完成两轮。12 月 5 日公开镜像实测在播放中直接关窗、重开后可续播。应用仍报告 PipeWire 创建失败，未采集到应用播放音频。同一虚拟机的系统测试音有输出，独立的第三方 WAV 播放测试也无声。使用选手指南的 acdev 1.2.3-ces.2 和同版本 SDK 已通过构建，独立 PipeWire 开发桌面实录到 MP3 音频。正式评测镜像的原生输出和真实总管调用仍待复验。
 
 ## 开发和测试
 
@@ -91,7 +91,7 @@ acdev build
 
 可选的本地后端回归为 `bun run test`。
 
-`bun run test` 用临时数据运行包中的真实后端，并生成带封面和章节的样本，覆盖上传、扫描、Range、四项新增功能和后端重启数据回读。桌面回归需要可用的 Dopame acdev 运行时、PipeWire 和验收样本。下面的命令在一个测试配置里检查两轮。用 `--desktop` 指定可用的测试桌面时，可设置 `ABS_REOPEN_NATIVE=1`，让两轮之间完整关闭并重新打开应用窗口。
+`bun run test` 用临时数据运行包中的真实后端，并生成带封面和章节的样本，覆盖上传、扫描及取消、Range、四项新增功能和后端重启数据回读。桌面回归需要可用的 Dopame acdev 运行时、PipeWire 和验收样本。下面的命令在一个测试配置里检查两轮。用 `--desktop` 指定可用的测试桌面时，可设置 `ABS_REOPEN_NATIVE=1`，让两轮之间完整关闭并重新打开应用窗口。
 
 ```sh
 ABS_FIXTURE_MP3="/path/to/Harbor Signal.mp3" acdev test tests/core-flow.e2e.mjs --workers 1 --timeout 165000
