@@ -63,6 +63,7 @@
         "additionalProperties": false
       },
       "annotations": {
+        "destructive": false,
         "toolRisk": "readOnly"
       }
     },
@@ -104,6 +105,7 @@
         "additionalProperties": false
       },
       "annotations": {
+        "destructive": false,
         "toolRisk": "risky"
       }
     },
@@ -144,9 +146,10 @@
         "additionalProperties": false
       },
       "annotations": {
-        "toolRisk": "risky",
-        "longRunning": true
-      }
+        "destructive": false,
+        "toolRisk": "risky"
+      },
+      "longRunning": true
     },
     {
       "name": "list_audiobooks",
@@ -229,6 +232,7 @@
         "additionalProperties": false
       },
       "annotations": {
+        "destructive": false,
         "toolRisk": "readOnly"
       }
     },
@@ -337,6 +341,7 @@
         "additionalProperties": false
       },
       "annotations": {
+        "destructive": false,
         "toolRisk": "readOnly"
       }
     },
@@ -387,6 +392,7 @@
         "additionalProperties": false
       },
       "annotations": {
+        "destructive": false,
         "toolRisk": "risky"
       }
     },
@@ -427,6 +433,7 @@
         "additionalProperties": false
       },
       "annotations": {
+        "destructive": false,
         "toolRisk": "risky"
       }
     },
@@ -494,7 +501,8 @@
         "additionalProperties": false
       },
       "annotations": {
-        "toolRisk": "risky"
+        "destructive": true,
+        "toolRisk": "destructive"
       }
     },
     {
@@ -561,6 +569,7 @@
         "additionalProperties": false
       },
       "annotations": {
+        "destructive": false,
         "toolRisk": "risky"
       }
     },
@@ -636,6 +645,7 @@
         "additionalProperties": false
       },
       "annotations": {
+        "destructive": false,
         "toolRisk": "readOnly"
       }
     }

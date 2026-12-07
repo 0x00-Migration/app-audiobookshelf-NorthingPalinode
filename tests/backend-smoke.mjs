@@ -3,6 +3,9 @@ import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { listen } from '../src/ingress.js'
 import { listeningPlan } from '../src/quality/plan.mjs'
 
 const packagePath = resolve(process.argv[2] || '.acde')
@@ -91,7 +94,33 @@ async function login() {
   return response
 }
 
+async function checkEntryDuringStartup() {
+  await mkdir(sockets, { recursive: true, mode: 0o700 })
+  const entrySocket = join(sockets, 'entry.sock')
+  const upstreamSocket = join(sockets, 'entry-upstream.sock')
+  const upstream = createServer((_request, response) => response.end('Audiobookshelf is ready'))
+  upstream.listen(upstreamSocket)
+  await once(upstream, 'listening')
+  let phase = 'starting'
+  const close = await listen({
+    socket: entrySocket, upstreamSocket, startupDocument: 'Startup page', status: () => ({ phase })
+  })
+  try {
+    const navigate = fetch('http://localhost/audiobookshelf/login', {
+      unix: entrySocket, signal: AbortSignal.timeout(2000)
+    })
+    await Bun.sleep(250)
+    phase = 'ready'
+    assert.equal(await (await navigate).text(), 'Audiobookshelf is ready')
+    console.log('PASS entry navigation waits for a restarting backend')
+  } finally {
+    close()
+    upstream.close()
+  }
+}
+
 try {
+  await checkEntryDuringStartup()
   const firstStatus = await start()
   assert.equal(firstStatus.isInit, false)
   assert.equal(firstStatus.serverVersion, '2.38.0')

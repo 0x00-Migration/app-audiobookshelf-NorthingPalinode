@@ -41,20 +41,20 @@ Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可
 
 ## 总管能调用
 
-总管直接调用时使用下表的应用动作和当前登录账号。写操作遵循系统审批规则。首次管理员设置和文件导入由用户在应用中完成。界面上的命名、角色和焦点顺序也可供语义导航。动作需要支持 `acde:actions` 的系统版本。2026-11-22 测试镜像没有向应用开放此接口。
+总管直接调用时使用下表的应用动作和当前登录账号。标为需要确认的动作可能覆盖已有信息，执行前按系统提示授权。播放和暂停会按正常流程保存进度。首次管理员设置和文件导入由用户在应用中完成。界面上的命名、角色和焦点顺序也可供语义导航。动作需要支持 `acde:actions` 的系统版本。2026-11-22 测试镜像没有向应用开放此接口。
 
-| 动作 | 对应核心任务 | 测试数据与预期结果 |
-| --- | --- | --- |
-| `list_audiobook_libraries` | 1、2 | 登录后列出书库。建库后返回“聆听室”的名称和 `libraryId`。 |
-| `create_audiobook_library` | 1 | 以 `name=聆听室` 创建书库，返回名称及 ID。 |
-| `scan_audiobook_library` | 2 | 用户导入样本后传入 `libraryId`。扫描完成时返回 `finishedAt`。 |
-| `list_audiobooks` | 2 | 用同一 `libraryId` 列出第 0 页，应找到 Harbor Signal、作者和 `itemId`。 |
-| `read_audiobook` | 2、3、4 | 读取 `itemId`，应有封面和 0、18、41 秒三章。播放时 `currentTime` 是当前位置，`savedTime` 是已保存位置。 |
-| `play_audiobook` | 3 | 提供 `itemId` 和 `fromSeconds=18`，应在第二章开始播放。关窗重开后省略 `fromSeconds`，应从已保存位置续播。 |
-| `pause_audiobook` | 3 | 提供当前播放书的 `itemId`。暂停和写入成功后返回从服务端读回的秒数，随后读取的 `savedTime` 应相同。 |
-| `update_audiobook_metadata` | 4 | 提供 `itemId`、`title=Harbor Signal Revised` 和 `authors=["Avery Coast"]`。重新读书详情应返回新值。 |
-| `create_audiobook_collection` | 5 | 提供该 `libraryId`、`name=航行笔记` 及含该书的 `bookIds`。应返回合集 ID 和该书的 ID。 |
-| `list_audiobook_collections` | 5 | 关窗重开、用原账号登录后查询该 `libraryId` 的第 0 页。应读到“航行笔记”和该书的 ID。 |
+| 动作 | 覆盖书目元数据需确认 | 对应核心任务 | 测试数据与预期结果 |
+| --- | --- | --- | --- |
+| `list_audiobook_libraries` | 否 | 1、2 | 登录后列出书库。建库后返回“聆听室”的名称和 `libraryId`。 |
+| `create_audiobook_library` | 否 | 1 | 以 `name=聆听室` 创建书库，返回名称及 ID。 |
+| `scan_audiobook_library` | 否 | 2 | 用户导入样本后传入 `libraryId`。该动作为长任务，等待返回 `finishedAt` 后再查询书目。 |
+| `list_audiobooks` | 否 | 2 | 用同一 `libraryId` 列出第 0 页，应找到 Harbor Signal、作者和 `itemId`。 |
+| `read_audiobook` | 否 | 2、3、4 | 读取 `itemId`，应有封面和 0、18、41 秒三章。播放时 `currentTime` 是当前位置，`savedTime` 是已保存位置。 |
+| `play_audiobook` | 否 | 3 | 提供 `itemId` 和 `fromSeconds=18`，应在第二章开始播放。关窗重开后省略 `fromSeconds`，应从已保存位置续播。 |
+| `pause_audiobook` | 否 | 3 | 提供当前播放书的 `itemId`。暂停和写入成功后返回从服务端读回的秒数，随后读取的 `savedTime` 应相同。 |
+| `update_audiobook_metadata` | 是 | 4 | 提供 `itemId`、`title=Harbor Signal Revised` 和 `authors=["Avery Coast"]`。重新读书详情应返回新值。 |
+| `create_audiobook_collection` | 否 | 5 | 提供该 `libraryId`、`name=航行笔记` 及含该书的 `bookIds`。应返回合集 ID 和该书的 ID。 |
+| `list_audiobook_collections` | 否 | 5 | 关窗重开、用原账号登录后查询该 `libraryId` 的第 0 页。应读到“航行笔记”和该书的 ID。 |
 
 在 acdev 开发会话中登录并上传样本后，先取得库 ID 和书目 ID，再用以下命令查看暂停后的持久化进度和合集。
 
@@ -77,7 +77,7 @@ acdev action audiobookshelf list_audiobook_collections '{"libraryId":"替换为�
 - 第一次设置必须选择管理员密码。书库所在路径由应用管理，使用 **Upload Media** 导入现有音频。
 - 通过 HTTP Range 直接播放 MP3。每四秒同步进度，暂停、跳章和关窗时提交播放位置。目标运行时缺少 MediaSource，HLS 转码流无法播放。其他格式及远程客户端连接未列入此次验收。
 - 大书库内的全轨解码和重复音频检查可能需要等待，运行中可点 **Cancel check**。只有能访问该书库的账号能执行检查，改动元数据还需要更新权限。
-- 本机软件仿真中，2026-11-22 官方镜像的后端已启动，前端曾停在空白页。12 月 5 日公开镜像中已验证原生文件选择、MP3 上传、封面、章节、播放时钟和关窗后的进度读回。该镜像的应用运行时报告 PipeWire 创建失败，系统的音频对照有声，应用播放未到达音频输出。请在带有效 PipeWire 输出的目标镜像用同一 MP3 确认出声。真实总管调用仍待验证。
+- 在 acdev 1.2.3 开发桌面，用隔离的 PipeWire 会话实测 MP3 有声，播放中直接关窗后可重开续播，同一书库连续完成两轮。12 月 5 日公开镜像曾报告 PipeWire 创建失败，当时可读回进度，应用音频输出为零。请在正式评测镜像复验原生输出和真实总管调用。
 
 ## 开发和测试
 

@@ -86,6 +86,8 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
     await textbox('New collection name').fill(collectionName)
     await button('Create').click()
     await expect(app.getByRole('link', { name: collectionName, exact: true })).toBeVisible()
+    await app.getByRole('dialog').getByRole('button', { name: 'Close modal', exact: true }).click()
+    await expect(heading('Add to Collection')).not.toBeVisible()
   }
 
   const firstCollection = 'Field Notes 1'
@@ -94,6 +96,9 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
   await expect(heading('Harbor Signal Revised')).toBeVisible()
 
   if (process.env.ABS_REOPEN_NATIVE === '1') {
+    await button('Play').last().click()
+    await expect(button('Pause')).toBeVisible({ timeout: 14000 })
+    await expect.poll(() => app.evaluate("document.getElementById('audio-player').currentTime")).toBeGreaterThanOrEqual(18)
     await app.close()
     app = await openApp()
   } else {
@@ -140,5 +145,14 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
   await expect(app.getByRole('link', { name: 'Fixture Author', exact: true })).toBeVisible()
   await button('Book tools').click()
 
+  await button('Edit').last().click()
+  await textbox('Title').fill('Harbor Signal Final')
+  const originalAuthor = app.getByRole('button', { name: /Remove Fixture Author/ })
+  if (await originalAuthor.isVisible()) await originalAuthor.click()
+  await textbox('Authors').fill('Casey Harbor')
+  await textbox('Authors').press('Enter')
+  await button('Save & Close').click()
+  await expect(heading('Harbor Signal Final')).toBeVisible()
+  await expect(app.getByRole('link', { name: 'Casey Harbor', exact: true })).toBeVisible()
   await addToCollection('Field Notes 2')
 })

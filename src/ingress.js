@@ -4,6 +4,7 @@ import { chmod } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export async function listen({ socket, upstreamSocket, startupDocument, status }) {
+  const entryPaths = new Set(['/', '/audiobookshelf', '/audiobookshelf/', '/audiobookshelf/login'])
   const sockets = new Set()
   const server = createServer(async (incoming, response) => {
     const url = new URL(incoming.url, 'http://acde.local')
@@ -11,8 +12,11 @@ export async function listen({ socket, upstreamSocket, startupDocument, status }
       response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       return response.end(JSON.stringify(status()))
     }
-    if (incoming.method === 'GET' && url.searchParams.has('dopame-ready')) {
-      const deadline = Date.now() + 90000
+    const handoff = incoming.method === 'GET' && url.searchParams.has('dopame-ready')
+    if (incoming.method === 'GET' && (handoff || entryPaths.has(url.pathname))) {
+      // On a warm start, serve the app on the first navigation. The desktop can
+      // restart the backend when a startup document navigates to the app.
+      const deadline = Date.now() + (handoff ? 90000 : 8000)
       while (status().phase === 'starting' && !response.destroyed && Date.now() < deadline) await delay(100)
       if (response.destroyed) return
     }

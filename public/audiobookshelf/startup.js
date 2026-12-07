@@ -6,7 +6,10 @@ async function checkLibrary() {
   const deadline = Date.now() + 180000
   while (Date.now() < deadline) {
     try {
-      const response = await fetch('/__dopame/startup', { cache: 'no-store' })
+      const response = await fetch('/__dopame/startup', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(3000)
+      })
       const state = await response.json()
       if (state.phase === 'ready') {
         const destination = new URL(location.href)
