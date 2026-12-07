@@ -64,21 +64,23 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
   await expect.poll(() => app.evaluate(`[...document.images].some((image) =>
     image.currentSrc.includes('/cover') && image.complete && image.naturalWidth > 0)`)).toBe(true)
 
-  await button('Play').last().click()
+  await button('Play audiobook').click()
   await expect(button('Pause')).toBeVisible({ timeout: 14000 })
   await button('Next Chapter').click()
   await expect(app.getByText('Across the bay', { exact: true }).last()).toBeVisible()
   await button('Close player').click()
 
-  await button('Edit').last().click()
+  await button('Edit book metadata').click()
   await textbox('Title').fill('Harbor Signal Revised')
   const removeAuthor = app.getByRole('button', { name: /Remove Fixture Author/ })
-  if (await removeAuthor.isVisible()) await removeAuthor.click()
+  await expect(removeAuthor).toBeVisible()
+  await removeAuthor.click()
   await textbox('Authors').fill('Avery Coast')
   await textbox('Authors').press('Enter')
   await button('Save & Close').click()
   await expect(heading('Harbor Signal Revised')).toBeVisible()
   await expect(app.getByRole('link', { name: 'Avery Coast', exact: true })).toBeVisible()
+  await expect(app.getByRole('link', { name: 'Fixture Author', exact: true })).not.toBeVisible()
 
   const addToCollection = async (collectionName) => {
     await button('More').click()
@@ -96,7 +98,7 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
   await expect(heading('Harbor Signal Revised')).toBeVisible()
 
   if (process.env.ABS_REOPEN_NATIVE === '1') {
-    await button('Play').last().click()
+    await button('Play audiobook').click()
     await expect(button('Pause')).toBeVisible({ timeout: 14000 })
     // The runtime can report the chapter boundary just below 18 due to floating-point rounding.
     await expect.poll(() => app.evaluate("document.getElementById('audio-player').currentTime")).toBeGreaterThanOrEqual(17.95)
@@ -115,11 +117,12 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
   await savedBook.click({ timeout: 30000 })
   await expect(heading('Harbor Signal Revised')).toBeVisible()
   await expect(app.getByRole('link', { name: 'Avery Coast', exact: true })).toBeVisible()
+  await expect(app.getByRole('link', { name: 'Fixture Author', exact: true })).not.toBeVisible()
   if (await app.evaluate('location.pathname') !== itemPath) {
     throw new Error('The reopened book should have the same item ID.')
   }
   await expect(button('Chapters (3)')).toBeVisible()
-  await button('Play').last().click()
+  await button('Play audiobook').click()
   await expect(button('Pause')).toBeVisible({ timeout: 14000 })
   const resumed = await app.evaluate("document.getElementById('audio-player').currentTime")
   if (!(resumed >= 17 && resumed < 30)) throw new Error('Playback did not resume near chapter two: ' + resumed)
@@ -146,14 +149,16 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
   await expect(app.getByRole('link', { name: 'Fixture Author', exact: true })).toBeVisible()
   await button('Book tools').click()
 
-  await button('Edit').last().click()
+  await button('Edit book metadata').click()
   await textbox('Title').fill('Harbor Signal Final')
   const originalAuthor = app.getByRole('button', { name: /Remove Fixture Author/ })
-  if (await originalAuthor.isVisible()) await originalAuthor.click()
+  await expect(originalAuthor).toBeVisible()
+  await originalAuthor.click()
   await textbox('Authors').fill('Casey Harbor')
   await textbox('Authors').press('Enter')
   await button('Save & Close').click()
   await expect(heading('Harbor Signal Final')).toBeVisible()
   await expect(app.getByRole('link', { name: 'Casey Harbor', exact: true })).toBeVisible()
+  await expect(app.getByRole('link', { name: 'Fixture Author', exact: true })).not.toBeVisible()
   await addToCollection('Field Notes 2')
 })

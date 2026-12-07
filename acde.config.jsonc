@@ -11,6 +11,7 @@
     840
   ],
   "heapMb": 1024,
+  "capabilities": { "fs": { "roots": ["downloads", "music"] } },
   "backend": {
     "entry": "src/server.js",
     "port": 3000,
