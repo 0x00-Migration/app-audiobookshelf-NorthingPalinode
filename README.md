@@ -2,6 +2,24 @@
 
 在 Dopame OS 上管理本地有声书、扫描封面和章节、播放 MP3，并保存收听进度。
 
+## 原项目
+
+- [Audiobookshelf](https://github.com/advplyr/audiobookshelf) 由 advplyr 和上游贡献者维护，采用 [GPL-3.0 许可证](LICENSE)。
+- 迁移版本为 [v2.38.0](https://github.com/advplyr/audiobookshelf/releases/tag/v2.38.0)。Git 子模块 `upstream/` 固定在提交 `1430c9fc642d586ff91c8d4cbed20aab2c47e473`，构建时应用以下补丁。
+
+## 改了什么
+
+- [0001 · 适配窗口与私有书库](patches/0001-dopame-window-and-private-library.patch)：Dopame 模式加载桌面桥接脚本并停用 PWA 模块，首次设置要求管理员密码，后端套接字只对当前用户开放。创建书库时由应用分配私有目录，并优先读取音频内嵌元数据，便于在沙箱内导入和识别本地有声书。
+- [0002 · 直放与进度保存](patches/0002-direct-play-and-progress.patch)：Dopame 使用直接播放，绕开目标运行时缺少的 MediaSource 转码播放路径。缩短进度同步间隔，在暂停、跳章和关窗时提交位置，减少续播回退。
+- [0003 · 书目工具与控件语义](patches/0003-native-book-tools-and-semantics.patch)：为登录表单、书目卡片和章节按钮补充名称、角色与键盘交互，便于语义导航。在书详情接入四项 Book tools 和对应后端接口，支持导入检查、元数据恢复和分段收听。
+- [0004 · 持久化总管播放动作](patches/0004-persist-action-playback.patch)：向应用动作提供当前播放位置和暂停保存接口。暂停时强制同步并等待写入完成，确保调用返回后可从服务端读回进度。
+
+## 服务
+
+- **随包携带**：Audiobookshelf v2.38.0 的 Nuxt 界面和 Express 服务、Node.js 24.23.0、通过 node-sqlite3 5.1.7 使用的内嵌 SQLite，以及用于媒体扫描和校验的 FFmpeg、FFprobe 8.1.4。
+- **通信方式**：Dopame 窗口的 HTTP 和 WebSocket 请求进入私有 Unix 套接字 `$ACDE_APP_SOCKETS/3000.sock`（默认入口）。适配层转发到 Express 监听的 `$ACDE_APP_SOCKETS/abs.sock`。SQLite 在服务进程内读写本地数据库文件，FFmpeg 和 FFprobe 由服务作为本地子进程运行。
+- **现场安装：无**。首次启动使用 Dopame OS 自带的 `tar` 展开包内运行文件。安装后可离线管理和收听本地有声书。
+
 ## 安装
 
 适用于 Linux x86_64 版 Dopame OS。赛事从截止时的 `main` 重新构建 `.acde/`，其中包含 `package.json`、`web/` 和 `backend/`。自行安装时也可用这份包目录生成本地归档。
@@ -12,7 +30,7 @@
 
 2026-11-22 测试镜像的文件管理器曾阻止进入隐藏安装目录。该镜像需使用系统提供的安装流程预先放置包。
 
-Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可离线进行，Dopame OS 自带的 `tar` 用于首次启动时展开包内运行文件。[Dopame 本机安装文档](https://docs.dopame.ai/zh/guide/install/)
+安装目录和操作说明见 [Dopame 本机安装文档](https://docs.dopame.ai/zh/guide/install/)。
 
 ## 核心功能验收
 
@@ -43,6 +61,8 @@ Node.js、SQLite、FFmpeg 和 FFprobe 已随包提供。安装和本地收听可
 
 总管直接调用时使用下表的应用动作和当前登录账号。标为需要确认的动作可能覆盖已有信息，执行前按系统提示授权。播放和暂停会按正常流程保存进度。首次管理员设置和文件导入由用户在应用中完成。界面上的命名、角色和焦点顺序也可供语义导航。动作需要支持 `acde:actions` 的系统版本。2026-11-22 测试镜像没有向应用开放此接口。
 
+在 12 月 5 日公开镜像的测试虚拟机中，接入硅基流动 DeepSeek 后，已通过真实总管发起自然语言只读调用和书目元数据修改。系统确认框选择一次性允许后，重新读取书目可见新标题；拒绝另一次修改后，原值保留。正式评测镜像待复验。
+
 | 动作 | 覆盖书目元数据需确认 | 对应核心任务 | 测试数据与预期结果 |
 | --- | --- | --- | --- |
 | `list_audiobook_libraries` | 否 | 1、2 | 登录后列出书库。建库后返回“聆听室”的名称和 `libraryId`。 |
@@ -71,13 +91,11 @@ acdev action audiobookshelf list_audiobook_collections '{"libraryId":"替换为�
 
 ## 与原项目的差异
 
-保留 [Audiobookshelf v2.38.0](https://github.com/advplyr/audiobookshelf/releases/tag/v2.38.0) 的 Nuxt 界面、Express 服务、SQLite 模型和媒体扫描器。上游代码位于 `upstream/`，固定提交为 `1430c9fc642d586ff91c8d4cbed20aab2c47e473`，由 advplyr 与上游贡献者维护。[GPL-3.0 许可证](LICENSE)
-
-- 服务经 Dopame 私有套接字提供。导入媒体、SQLite、封面、版本历史与设置保存到该用户的应用数据目录，关窗或替换安装包后继续读取原数据。
+- 导入媒体、SQLite、封面、版本历史与设置保存到该用户的应用数据目录，关窗或替换安装包后继续读取原数据。
 - 第一次设置必须选择管理员密码。书库所在路径由应用管理，使用 **Upload Media** 导入现有音频。
 - 通过 HTTP Range 直接播放 MP3。每四秒同步进度，暂停、跳章和关窗时提交播放位置。目标运行时缺少 MediaSource，HLS 转码流无法播放。其他格式及远程客户端连接未列入此次验收。
 - 大书库内的全轨解码和重复音频检查可能需要等待，运行中可点 **Cancel check**。只有能访问该书库的账号能执行检查，改动元数据还需要更新权限。
-- 在 acdev 1.2.3 开发桌面，用隔离的 PipeWire 会话实测 MP3 有声，播放中直接关窗后可重开续播，同一书库连续完成两轮。12 月 5 日公开镜像实测在播放中直接关窗、重开后可续播。应用仍报告 PipeWire 创建失败，未采集到应用播放音频。同一虚拟机的系统测试音有输出，独立的第三方 WAV 播放测试也无声。使用选手指南的 acdev 1.2.3-ces.2 和同版本 SDK 已通过构建，独立 PipeWire 开发桌面实录到 MP3 音频。正式评测镜像的原生输出和真实总管调用仍待复验。
+- 在 acdev 1.2.3 开发桌面，用隔离的 PipeWire 会话实测 MP3 有声，播放中直接关窗后可重开续播，同一书库连续完成两轮。12 月 5 日公开镜像实测在播放中直接关窗、重开后可续播。应用仍报告 PipeWire 创建失败，未采集到应用播放音频。同一虚拟机的系统测试音有输出，独立的第三方 WAV 播放测试也无声。使用选手指南的 acdev 1.2.3-ces.2 和同版本 SDK 已通过构建，独立 PipeWire 开发桌面实录到 MP3 音频。正式评测镜像的原生音频输出仍待复验。
 
 ## 开发和测试
 
