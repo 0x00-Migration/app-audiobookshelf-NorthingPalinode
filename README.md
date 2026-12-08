@@ -14,6 +14,8 @@
 - [0003 · 书目工具与控件语义](patches/0003-native-book-tools-and-semantics.patch)：为登录表单、书目卡片和章节按钮补充名称、角色与键盘交互，便于语义导航。在书详情接入四项 Book tools 和对应后端接口，支持导入检查、元数据恢复和分段收听。
 - [0004 · 持久化总管播放动作](patches/0004-persist-action-playback.patch)：向应用动作提供当前播放位置和暂停保存接口。暂停时强制同步并等待写入完成，确保调用返回后可从服务端读回进度。
 - [0005 · 书目语义与关窗预算](patches/0005-name-book-controls-and-bound-close.patch)：区分书目播放与编辑控件，移除按钮包含条目名称。缩短桌面进度同步间隔及单次请求超时，关窗最多等待 2.7 秒，让系统能及时关闭窗口。
+- [应用配置](acde.config.jsonc)与 [目录导入脚本](public/audiobookshelf/dopame-folder-import.js)：声明可选的 `fs` 能力（`downloads`、`music` 根目录），通过动态 `import('acde:fs')` 在上传页提供应用内音频选择入口，不可用时自动退回系统文件选择框。
+- [后端启动器](src/server.js)：在标准 FHS Linux 直接启动随包 Node.js、FFmpeg 与 FFprobe；当沙箱内缺少 `/lib64/ld-linux-x86-64.so.2`（如 NixOS 版 Dopame OS）时，自动读取运行中 Bun 的 ELF 解释器并通过对应 glibc 加载器与 `nix-ld` 库路径拉起随包二进制。
 
 ## 服务
 
@@ -39,7 +41,7 @@
 2. **上传、扫描与查看**。点 **Upload Media → Choose files**，选带封面和章节的 MP3，点 **Upload**。在书库等待自动扫描，或点 **Scan Library**。打开书详情，核对书名、封面、作者和章节。
 3. **播放与续播**。点 **Play audiobook**，通过 **Next Chapter** 或章节表跳到第二章，播放几秒后关闭应用窗口。重新打开书详情并点 **Play audiobook**，确认从上次位置继续。
 4. **修改元数据**。点书详情的 **Edit book metadata**，修改标题。在 **Authors** 输入新作者并按 **Enter** 添加。移除需要替换的旧作者，再点 **Save & Close**。回到书架核对显示结果。
-5. **新建合集并加入书**。点书详情的 **More → Collections**，在底部输入合集名并点 **Create**。从左侧 **Collections** 打开新合集，确认其中有这本书。关窗重开后再核对书库、标题、合集和续播位置。会话过期时先用原账号重新登录。
+5. **新建合集并加入书**。点书详情的 **More → Collections**，在底部输入合集名并点 **Create**。从左侧 **Collections** 打开新合集，确认其中有这本书。关窗重开后保持原登录状态，直接核对书库、标题、合集和续播位置。
 
 可使用评测方的 MP3，或在开发环境运行 `bash tests/make-fixture.sh "/tmp/Harbor Signal.mp3"` 生成。生成脚本需要带 `libmp3lame` 的 FFmpeg，可用 `FFMPEG` 指向该程序。样本作者为 **Fixture Author**，含封面，章节起点为 0:00、0:18 和 0:41。完成第一轮后关闭所有应用窗口。第二轮保留同一账号、书库、书目与合集，先读回首轮作者、标题、封面、章节、进度与合集成员，再播放、跳章、修改元数据并创建第二个合集。
 
@@ -73,9 +75,9 @@
 | `read_audiobook` | 否 | 2、3、4 | 读取 `itemId`，应有封面和 0、18、41 秒三章。播放时 `currentTime` 是当前位置，`savedTime` 是已保存位置。 |
 | `play_audiobook` | 否 | 3 | 提供 `itemId` 和 `fromSeconds=18`，应在第二章开始播放。关窗重开后省略 `fromSeconds`，应从已保存位置续播。 |
 | `pause_audiobook` | 否 | 3 | 提供当前播放书的 `itemId`。暂停和写入成功后返回从服务端读回的秒数，随后读取的 `savedTime` 应相同。 |
-| `update_audiobook_metadata` | 是 | 4 | 提供 `itemId`、`title=Harbor Signal Revised` 和 `authors=["Avery Coast"]`。重新读书详情应返回新值。 |
+| `update_audiobook_metadata` | 是 | 4 | 提供 `itemId`、`title=Harbor Signal Revised`，可选传 `authors=["Avery Coast"]`（省略时保留原书作者）。重新读书详情应返回新值。 |
 | `create_audiobook_collection` | 否 | 5 | 提供该 `libraryId`、`name=航行笔记` 及含该书的 `bookIds`。应返回合集 ID 和该书的 ID。 |
-| `list_audiobook_collections` | 否 | 5 | 关窗重开、用原账号登录后查询该 `libraryId` 的第 0 页。应读到“航行笔记”和该书的 ID。 |
+| `list_audiobook_collections` | 否 | 5 | 关窗重开后查询该 `libraryId` 的第 0 页。应读到“航行笔记”和该书的 ID。 |
 
 在 acdev 开发会话中登录并上传样本后，先取得库 ID 和书目 ID，再用以下命令查看暂停后的持久化进度和合集。
 
@@ -96,7 +98,7 @@ acdev action audiobookshelf list_audiobook_collections '{"libraryId":"替换为�
 - 第一次设置必须选择管理员密码。书库所在路径由应用管理，使用 **Upload Media** 导入现有音频。
 - 通过 HTTP Range 直接播放 MP3。每两秒检查是否需要同步进度，暂停、跳章和关窗时提交播放位置。本地服务无响应时，关窗最多等待 2.7 秒，下次打开从最后一次成功保存的位置继续。目标运行时缺少 MediaSource，HLS 转码流无法播放。其他格式及远程客户端连接未列入此次验收。
 - 大书库内的全轨解码和重复音频检查可能需要等待，运行中可点 **Cancel check**。只有能访问该书库的账号能执行检查，改动元数据还需要更新权限。
-- 在 acdev 1.2.3 开发桌面，用隔离的 PipeWire 会话实测 MP3 有声，播放中直接关窗后可重开续播，同一书库连续完成两轮。12 月 5 日公开镜像实测在播放中直接关窗、重开后可续播。应用仍报告 PipeWire 创建失败，未采集到应用播放音频。同一虚拟机的系统测试音有输出，独立的第三方 WAV 播放测试也无声。使用选手指南的 acdev 1.2.3-ces.2 和同版本 SDK 已通过构建，独立 PipeWire 开发桌面实录到 MP3 音频。正式评测镜像的原生音频输出仍待复验。
+- 在 acdev 1.2.3 开发桌面，用隔离的 PipeWire 会话实测 MP3 有声，播放中直接关窗后可重开续播，同一书库连续完成两轮。12 月 5 日公开镜像（`20261205T020004Z` 与 `acdev vm fetch` 获取的 `20261205T104051Z-reexported` / `acdes-0.2.1-ces.9`）均已实测在播放中直接关窗、重开后保持登录并续播（如 24.75s 关窗重开续播至 28.01s）；两份公开镜像的应用沙箱内仍报 `no PipeWire (Creation failed): sound plays nowhere`，未采集到应用播放音频（系统测试音有输出）。使用 `acdev 1.2.3` 与 `1.2.3-ces.2` 构建并在独立 PipeWire 开发桌面均实录到 MP3 音频。正式评测镜像的原生音频输出仍待带沙箱音频修复的镜像复验。
 
 ## 开发和测试
 

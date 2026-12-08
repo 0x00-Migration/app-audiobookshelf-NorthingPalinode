@@ -168,14 +168,22 @@ register('pause_audiobook', async ({ itemId }, api, app) => {
 
 register('update_audiobook_metadata', async ({ itemId, title, authors }, api) => {
   const id = requireId(itemId, 'book')
-  if (!Array.isArray(authors) || !authors.length || authors.length > 20) throw new ActionError('bad_args', 'Choose at least one author.')
-  const authorNames = authors.map((name) => requireName(name, 'author name'))
+  const nextTitle = requireName(title, 'book title', 300)
+  let authorNames = null
+  if (authors !== undefined) {
+    if (!Array.isArray(authors) || !authors.length || authors.length > 20) throw new ActionError('bad_args', 'Choose at least one author.')
+    authorNames = authors.map((name) => requireName(name, 'author name'))
+  }
   const book = await api('GET', itemPath(id))
   if (book.mediaType !== 'book') throw new ActionError('bad_args', 'Choose an audiobook.')
-  const result = await api('PATCH', itemPath(id) + '/media', {
-    metadata: { title: requireName(title, 'book title', 300), authors: authorNames.map((name) => ({ name })) }
-  })
-  return { itemId: id, title: result.libraryItem.media.metadata.title, authors: result.libraryItem.media.metadata.authors.map((author) => author.name) }
+  const metadata = { title: nextTitle }
+  if (authorNames) {
+    metadata.authors = authorNames.map((name) => ({ name }))
+  } else if (Array.isArray(book.media?.metadata?.authors)) {
+    metadata.authors = book.media.metadata.authors.map((author) => ({ name: author.name }))
+  }
+  const result = await api('PATCH', itemPath(id) + '/media', { metadata })
+  return { itemId: id, title: result.libraryItem.media.metadata.title, authors: (result.libraryItem.media.metadata.authors || []).map((author) => author.name) }
 })
 
 register('create_audiobook_collection', async ({ libraryId, name, bookIds }, api) => {

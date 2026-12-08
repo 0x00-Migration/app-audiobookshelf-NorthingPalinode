@@ -12,6 +12,7 @@
   ],
   "heapMb": 1024,
   "capabilities": { "fs": { "roots": ["downloads", "music"] } },
+  "optional": ["fs"],
   "backend": {
     "entry": "src/server.js",
     "port": 3000,
@@ -440,7 +441,7 @@
     },
     {
       "name": "update_audiobook_metadata",
-      "description": "Save a new title and ordered author list for an existing book. The earlier title and authors remain available in metadata history.",
+      "description": "Save a new title and optionally an ordered author list for an existing book. Omit authors to keep the current authors. The earlier title and authors remain available in metadata history.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -467,8 +468,7 @@
         },
         "required": [
           "itemId",
-          "title",
-          "authors"
+          "title"
         ],
         "additionalProperties": false
       },

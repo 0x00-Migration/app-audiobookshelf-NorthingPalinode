@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { connect } from 'node:net'
-import { access, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { closeSync, existsSync, openSync, readSync } from 'node:fs'
+import { access, chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { listen } from './ingress.js'
@@ -49,6 +50,51 @@ function stop() {
 process.once('SIGINT', stop)
 process.once('SIGTERM', stop)
 
+
+function elfInterp(filePath) {
+  try {
+    const fd = openSync(filePath, 'r')
+    try {
+      const head = Buffer.alloc(64)
+      if (readSync(fd, head, 0, 64, 0) < 64) return null
+      if (head[0] !== 0x7f || head[1] !== 0x45 || head[2] !== 0x4c || head[3] !== 0x46) return null
+      const phoff = Number(head.readBigUInt64LE(32))
+      const phentsize = head.readUInt16LE(54)
+      const phnum = head.readUInt16LE(56)
+      const ph = Buffer.alloc(phentsize * phnum)
+      readSync(fd, ph, 0, ph.length, phoff)
+      for (let i = 0; i < phnum; i++) {
+        const off = i * phentsize
+        if (ph.readUInt32LE(off) === 3) {
+          const foff = Number(ph.readBigUInt64LE(off + 8))
+          const fsz = Number(ph.readBigUInt64LE(off + 32))
+          if (!fsz || fsz > 4096) return null
+          const interp = Buffer.alloc(fsz)
+          readSync(fd, interp, 0, fsz, foff)
+          return interp.toString('utf8').replace(/\0+$/, '')
+        }
+      }
+    } finally {
+      closeSync(fd)
+    }
+  } catch {}
+  return null
+}
+
+function resolveElfCommand(binaryPath, extraLibDirs = []) {
+  const wanted = elfInterp(binaryPath)
+  if (!wanted || existsSync(wanted)) {
+    return { command: binaryPath, prefixArgs: [], libraryDirs: extraLibDirs }
+  }
+  const loader = elfInterp(process.execPath)
+  if (!loader || !existsSync(loader)) {
+    return { command: binaryPath, prefixArgs: [], libraryDirs: extraLibDirs }
+  }
+  const nixDirs = [dirname(loader), '/run/current-system/sw/share/nix-ld/lib'].filter((dir) => existsSync(dir))
+  const libraryDirs = [...extraLibDirs, ...nixDirs]
+  return { command: loader, prefixArgs: ['--library-path', libraryDirs.join(':'), binaryPath], libraryDirs }
+}
+
 function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const running = spawn(command, args, { stdio: 'inherit', ...options })
@@ -94,19 +140,37 @@ async function initialize() {
   await installRelease()
   if (stopping) return
 
-  const server = run(join(release, 'bin', 'node'), [join(release, 'app', 'dist-server', 'index.js')], {
+  async function prepareTool(name) {
+    const target = join(release, 'bin', name)
+    const resolved = resolveElfCommand(target, [join(release, 'lib')])
+    if (!resolved.prefixArgs.length) return target
+    const wrapper = join(release, 'bin', name + '-nix-wrapper.sh')
+    const libPath = [...resolved.libraryDirs, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')
+    const quote = (value) => "'" + String(value).replace(/'/g, "'\\''") + "'"
+    await writeFile(wrapper, `#!/bin/sh\nexec ${quote(resolved.command)} --library-path ${quote(libPath)} ${quote(target)} "$@"\n`, { mode: 0o700 })
+    await chmod(wrapper, 0o700)
+    return wrapper
+  }
+  const nodeLaunch = resolveElfCommand(join(release, 'bin', 'node'), [join(release, 'lib')])
+  const [ffmpegPath, ffprobePath] = await Promise.all([prepareTool('ffmpeg'), prepareTool('ffprobe')])
+  const ldLibraryPath = [...nodeLaunch.libraryDirs, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')
+  const nodeArgs = nodeLaunch.prefixArgs.length
+    ? ['--library-path', ldLibraryPath, join(release, 'bin', 'node'), join(release, 'app', 'dist-server', 'index.js')]
+    : [join(release, 'app', 'dist-server', 'index.js')]
+
+  const server = run(nodeLaunch.command, nodeArgs, {
     cwd: join(release, 'app'),
     env: {
       ...process.env,
       NODE_ENV: 'production',
-      LD_LIBRARY_PATH: [join(release, 'lib'), process.env.LD_LIBRARY_PATH].filter(Boolean).join(':'),
+      LD_LIBRARY_PATH: ldLibraryPath,
       SOURCE: 'dopame',
       SKIP_BINARIES_CHECK: '1',
       CONFIG_PATH: config,
       METADATA_PATH: metadata,
       DOPAME_LIBRARY_ROOT: libraries,
-      FFMPEG_PATH: join(release, 'bin', 'ffmpeg'),
-      FFPROBE_PATH: join(release, 'bin', 'ffprobe'),
+      FFMPEG_PATH: ffmpegPath,
+      FFPROBE_PATH: ffprobePath,
       ROUTER_BASE_PATH: '/audiobookshelf',
       HOST: 'unix/' + upstreamSocket
     }
