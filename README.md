@@ -19,7 +19,7 @@
 
 ## 服务
 
-- **随包携带**：Audiobookshelf v2.38.0 的 Nuxt 界面和 Express 服务、Node.js 24.23.0、通过 node-sqlite3 5.1.7 使用的内嵌 SQLite，以及用于媒体扫描和校验的 FFmpeg、FFprobe 8.1.4。
+- **随包携带**：Audiobookshelf v2.38.0 的 Nuxt 界面和 Express 服务、Node.js 24.23.0、通过 node-sqlite3 5.1.7 使用的内嵌 SQLite，以及用于媒体扫描和校验的 FFmpeg、FFprobe 8.1（固定月末永久构建 `autobuild-2026-11-30-12-45`，不可达时回退源码编译 8.1.4）。
 - **通信方式**：Dopame 窗口的 HTTP 和 WebSocket 请求进入私有 Unix 套接字 `$ACDE_APP_SOCKETS/3000.sock`（默认入口）。适配层转发到 Express 监听的 `$ACDE_APP_SOCKETS/abs.sock`。SQLite 在服务进程内读写本地数据库文件，FFmpeg 和 FFprobe 由服务作为本地子进程运行。
 - **现场安装：无**。首次启动使用 Dopame OS 自带的 `tar` 展开包内运行文件。安装后可离线管理和收听本地有声书。
 
@@ -31,7 +31,6 @@
 2. 评测环境安装完包后，从「应用」列表直接打开 **Audiobookshelf**。手动放置包时，在支持访问隐藏目录的 Dopame 文件管理器中将包目录命名为 `audiobookshelf`，放进主目录下的 `.local/share/acde/packages/`。最终路径应为 `~/.local/share/acde/packages/audiobookshelf/package.json`。
 3. 首次打开会显示准备状态，随后出现 **Initial Server Setup**。填写管理员账号和密码并提交，再用该账号登录。
 
-2026-11-22 测试镜像的文件管理器曾阻止进入隐藏安装目录。该镜像需使用系统提供的安装流程预先放置包。
 
 安装目录和操作说明见 [Dopame 本机安装文档](https://docs.dopame.ai/zh/guide/install/)。
 
@@ -62,7 +61,7 @@
 
 ## 总管能调用
 
-总管直接调用时使用下表的应用动作和当前登录账号。表格列出哪些动作会覆盖已有元数据。是否弹出确认由当前系统策略和授权状态决定，出现确认框时按系统提示授权。播放和暂停会按正常流程保存进度。首次管理员设置和文件导入由用户在应用中完成。界面上的命名、角色和焦点顺序也可供语义导航。动作需要支持 `acde:actions` 的系统版本。2026-11-22 测试镜像没有向应用开放此接口。
+总管直接调用时使用下表的应用动作和当前登录账号。表格列出哪些动作会覆盖已有元数据。是否弹出确认由当前系统策略和授权状态决定，出现确认框时按系统提示授权。播放和暂停会按正常流程保存进度。首次管理员设置和文件导入由用户在应用中完成。界面上的命名、角色和焦点顺序也可供语义导航。动作需要支持 `acde:actions` 的系统版本。
 
 在 12 月 5 日公开镜像的测试虚拟机中，接入硅基流动 DeepSeek 后，已通过真实总管发起自然语言只读调用和书目元数据修改。系统确认框选择一次性允许后，重新读取书目可见新标题；拒绝另一次修改后，原值保留。正式评测镜像待复验。[总管验收日志节选](docs/boss-acceptance.md)
 
@@ -117,6 +116,10 @@ acdev build
 ```sh
 ABS_FIXTURE_MP3="/path/to/Harbor Signal.mp3" acdev test tests/core-flow.e2e.mjs --workers 1 --timeout 165000
 ```
+
+## 已知问题
+
+- **公开镜像应用沙箱音频输出（平台层限制）**：在 2026-12-05 两份公开镜像（`20261205T020004Z` 与 `acdev vm fetch` 获取的 `20261205T104051Z-reexported` / `acdes-0.2.1-ces.9`）上，应用可正常播放并推进进度、关窗重开续播，但 `acdes` 拉起应用 `bwrap` 沙箱时未将宿主会话的 PipeWire 套接字（`/run/user/<uid>/pipewire-0`）绑定进 `/run/acde`，日志持续报错 `no PipeWire (Creation failed): sound plays nowhere`（已提交上游 Issue：[0x00-Community/acdev#57](https://github.com/0x00-Community/acdev/issues/57)）。同一份安装包在 PipeWire 可达的开发桌面中已实录到 MP3 音频输出；正式评测镜像的原生出声仍待带沙箱音频修复的镜像复验。
 
 ## AI 工具与第三方来源
 

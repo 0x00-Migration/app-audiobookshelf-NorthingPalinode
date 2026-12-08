@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 
 upstream_commit=1430c9fc642d586ff91c8d4cbed20aab2c47e473
 node_version=24.23.0
-ffmpeg_release=autobuild-2026-12-03-12-48
-ffmpeg_name=ffmpeg-n8.1.4-linux64-lgpl-shared-8.1
+ffmpeg_release=autobuild-2026-11-30-12-45
+ffmpeg_name=ffmpeg-n8.1.3-1018-g945159fc5b-linux64-lgpl-shared-8.1
 sqlite_name=sqlite3-v5.1.7-napi-v6-linux-x64.tar.gz
 
 if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
@@ -80,7 +80,7 @@ fetch sqlite3.tar.gz "https://github.com/TryGhost/node-sqlite3/releases/download
 
 if [[ "${ABS_FFMPEG_FROM_SOURCE:-0}" != 1 ]] &&
    fetch ffmpeg-shared.tar.xz "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$ffmpeg_release/$ffmpeg_name.tar.xz" \
-     067592c3fdd28d343e573c58cf0d372124f5358b8686c57d294d7d571d8117a0; then
+     179ac9ed630bb93420b17fd21a4c790cf32e10e6a171ea40decff096d103f727; then
   tar -xJf "$cache/ffmpeg-shared.tar.xz" -C "$work/tools/ffmpeg" --strip-components=1
   cp -a "$work/tools/ffmpeg/lib/." "$work/bundle/lib/"
   rm -rf -- "$work/bundle/lib/pkgconfig"
