@@ -48,8 +48,20 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
   await expect(button('Library: ' + libraryName)).toBeVisible()
 
   await button('Upload Media').click()
-  await acde.chooseFiles([sample])
-  await button('Choose files').click()
+  if (process.env.ABS_IMPORT_METHOD === 'picker') {
+    await acde.chooseFiles([sample])
+    await button('Choose files').click()
+  } else {
+    // The normal named-controls path, with the fixture staged in guest Downloads.
+    await button('Import from Downloads').click()
+    const file = button('Select ' + sample.split('/').pop())
+    // Wait for the directory read and page forward when the fixture is not on page one.
+    await waitAcrossNavigation(file.or(button('Next files')))
+    while (!await file.isVisible() && await button('Next files').isVisible()) {
+      await button('Next files').click()
+    }
+    await file.click()
+  }
   await expect(textbox('Title')).toHaveValue(fixtureTitle)
   await button('Upload').click()
   await expect(app.getByText(/Successfully Uploaded/)).toBeVisible({ timeout: 15000 })
@@ -97,20 +109,19 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
   const itemPath = await app.evaluate('location.pathname')
   await expect(heading('Harbor Signal Revised')).toBeVisible()
 
-  if (process.env.ABS_REOPEN_NATIVE === '1') {
-    await button('Play audiobook').click()
-    await expect(button('Pause')).toBeVisible({ timeout: 14000 })
-    // The runtime can report the chapter boundary just below 18 due to floating-point rounding.
-    await expect.poll(() => app.evaluate("document.getElementById('audio-player').currentTime")).toBeGreaterThanOrEqual(17.95)
-    await app.close()
-    app = await openApp()
-  } else {
-    await app.reload()
-  }
-  // Recreate locators after reopening because the window id can change.
+  await button('Play audiobook').click()
+  await expect(button('Pause')).toBeVisible({ timeout: 14000 })
+  const mediaTime = () => app.evaluate("document.getElementById('audio-player')?.currentTime ?? -1")
+  // Require several seconds of actual playback; a Play/Pause icon alone is not proof.
+  await expect.poll(mediaTime, { timeout: 20000 }).toBeGreaterThan(22)
+  const closedAt = await mediaTime()
+  await app.close()
+  await app.waitFor({ state: 'closed', timeout: 35000 })
+  app = await openApp()
+  // A login prompt is a failure here. Never repair a lost session by logging in again.
   const library = () => app.getByRole('link', { name: /import_contacts\s+Library$/ })
   await waitAcrossNavigation(library().or(textbox('Username')))
-  if (await textbox('Username').isVisible()) await signIn()
+  if (await textbox('Username').isVisible()) throw new Error('Native reopen lost the signed-in session.')
   await library().click()
   await expect(button('Library: ' + libraryName)).toBeVisible()
   const savedBook = app.getByRole('link', { name: 'Harbor Signal Revised', exact: true })
@@ -125,7 +136,9 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
   await button('Play audiobook').click()
   await expect(button('Pause')).toBeVisible({ timeout: 14000 })
   const resumed = await app.evaluate("document.getElementById('audio-player').currentTime")
-  if (!(resumed >= 17 && resumed < 30)) throw new Error('Playback did not resume near chapter two: ' + resumed)
+  if (resumed < closedAt - 2 || resumed > closedAt + 5) {
+    throw new Error('Wrong resume position after native close: ' + resumed + ' vs ' + closedAt)
+  }
   await button('Next Chapter').click()
   await expect(app.getByText('Landfall', { exact: true }).last()).toBeVisible()
   await button('Close player').click()
@@ -160,5 +173,17 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
   await expect(heading('Harbor Signal Final')).toBeVisible()
   await expect(app.getByRole('link', { name: 'Casey Harbor', exact: true })).toBeVisible()
   await expect(app.getByRole('link', { name: 'Fixture Author', exact: true })).not.toBeVisible()
-  await addToCollection('Field Notes 2')
+  const secondCollection = 'Field Notes 2'
+  await addToCollection(secondCollection)
+  await app.close()
+  await app.waitFor({ state: 'closed', timeout: 35000 })
+  app = await openApp()
+  await waitAcrossNavigation(library().or(textbox('Username')))
+  if (await textbox('Username').isVisible()) throw new Error('Login was lost after the second native close.')
+  await app.getByRole('link', { name: /Collections$/ }).click()
+  await button(secondCollection).click()
+  await app.getByRole('link', { name: 'Harbor Signal Final', exact: true }).click()
+  await expect(heading('Harbor Signal Final')).toBeVisible()
+  await expect(app.getByRole('link', { name: 'Casey Harbor', exact: true })).toBeVisible()
+  if (await app.evaluate('location.pathname') !== itemPath) throw new Error('Round two changed the item ID.')
 })

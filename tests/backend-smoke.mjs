@@ -6,7 +6,18 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { listen } from '../src/ingress.js'
+import { filePages } from '../public/audiobookshelf/dopame-folder-import.js'
 import { listeningPlan } from '../src/quality/plan.mjs'
+
+const files = Array.from({ length: 121 }, (_, i) => ({ kind: 'file', name: 'Book' + String(i).padStart(3, '0') + '.MP3', size: 1 }))
+const pages = filePages([...files].reverse().concat([
+  { kind: 'file', name: 'large.mp3', size: 32 * 1024 * 1024 + 1 },
+  { kind: 'dir', name: 'folder.mp3', size: 0 },
+  { kind: 'file', name: 'note.txt', size: 12 }
+]), ['mp3'])
+assert.deepEqual(pages.map(p => p.length), [60, 60, 1])
+assert.deepEqual(pages.flat(), files)
+console.log('PASS every supported Downloads file is reachable across three pages')
 
 const packagePath = resolve(process.argv[2] || '.acde')
 const profile = await mkdtemp(join(tmpdir(), 'abs-smoke-'))
@@ -247,6 +258,9 @@ try {
 
   await stop()
   assert.equal((await start()).isInit, true)
+  // Use the original bearer first: logging in again can hide lost auth state.
+  assert.equal((await json(bookPath + '?expanded=1')).id, book.id)
+  console.log('PASS original session can read the same book after backend restart without signing in')
   const signedInAfterRestart = await login()
   assert.equal(signedInAfterRestart.serverSettings.timeFormat, 'h:mm a')
   const renamed = await json(bookPath + '?expanded=1')

@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ACDEV_VERSION: 1.2.3-ces.7
+  ACDEV_VERSION: 1.2.3
 
 jobs:
   check:
@@ -28,26 +28,32 @@ jobs:
           bun-version: 1.4.5
       - name: Install the pinned acdev release
         run: |
-          release="https://dl.0x00.community/ces/acdev/ces-7"
+          release="https://dl.0x00.community/agentcomputer/acdev/$ACDEV_VERSION"
           install_dir="$RUNNER_TEMP/acdev-$ACDEV_VERSION"
           archive_dir="$(mktemp -d "$RUNNER_TEMP/acdev-archives.XXXXXX")"
           cd "$archive_dir"
           curl --fail --silent --show-error --location --retry 3 "$release/acdev-$ACDEV_VERSION.tar.gz" --output acdev.tar.gz
           curl --fail --silent --show-error --location --retry 3 "$release/acdevrt-x86_64-unknown-linux-gnu.tar.zst" --output runtime.tar.zst
           sha256sum --check <<'SUMS'
-          afbd5b5a3ec7720a94258ac39de11b002268be9809058fe54e920761996da0b1  acdev.tar.gz
-          d2289896d434eaabb2607c79d0cc9e5e296bd73b16cb7fc293958bb8ff576e88  runtime.tar.zst
+          113b023c52e14beabc30b454eb36089bdcb7a271da359e3c2fcf5061c17dd249  acdev.tar.gz
+          20b0490e03aba26afe5dd98297f0c5ccfa6d7d3e80cadd770e0647ae55812a88  runtime.tar.zst
           SUMS
           mkdir -p "$install_dir/libexec"
           tar -xzf acdev.tar.gz -C "$install_dir" --strip-components=1
           tar --zstd -xf runtime.tar.zst -C "$install_dir/libexec"
           test -x "$install_dir/libexec/acdev"
           echo "$install_dir/bin" >> "$GITHUB_PATH"
-      - run: acdev --version
+      - name: Require the competition CLI and SDK (no CES suffix)
+        run: |
+          versions=$(acdev --version 2>&1)
+          printf '%s\n' "$versions"
+          grep -Fx "$ACDEV_VERSION" <<<"$versions"
+          grep -F "sdk $ACDEV_VERSION (contract level 1)" <<<"$versions"
       - run: bun install --frozen-lockfile
       - run: acdev check --platform linux
       - run: acdev build
       - run: bun run test
+      - run: python3 tests/assert-audio.py --self-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-${{ github.sha }}

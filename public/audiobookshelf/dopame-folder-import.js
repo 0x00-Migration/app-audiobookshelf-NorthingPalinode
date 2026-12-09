@@ -19,6 +19,14 @@ function button(label, handler) {
   return control
 }
 
+export function filePages(entries, allowedExtensions, size = 60) {
+  const eligible = entries.filter(e => e.kind === 'file' && e.size <= maxBytes &&
+    allowedExtensions.includes(e.name.split('.').pop().toLowerCase()))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return Array.from({ length: Math.ceil(eligible.length / size) }, (_, page) =>
+    eligible.slice(page * size, (page + 1) * size))
+}
+
 export function exposeFolderImport(selectInput, folders, allowedExtensions) {
   const installed = new WeakMap()
   function refresh() {
@@ -39,32 +47,37 @@ export function exposeFolderImport(selectInput, folders, allowedExtensions) {
           const { fs } = await import('acde:fs')
           const { entries } = await fs.list(root, '')
           if (requested !== generation || !input.isConnected) return
-          const supported = entries.filter(entry => entry.kind === 'file' && entry.size <= maxBytes &&
-            allowedExtensions.includes(entry.name.split('.').pop().toLowerCase()))
-          status.textContent = supported.length ? '' : 'No supported files up to 32 MiB in ' + label + '.'
-          for (const entry of supported.slice(0, 60)) {
-            const pick = button('Select ' + entry.name, async () => {
-              for (const choice of files.querySelectorAll('button')) choice.disabled = true
-              try {
-                const { data } = await fs.readBytes(root, entry.name)
-                if (!input.isConnected || requested !== generation) return
-                if (data.byteLength > maxBytes) throw new Error('File too large')
-                const type = mimeType[entry.name.split('.').pop().toLowerCase()]
-                const transfer = new DataTransfer()
-                transfer.items.add(new File([data], entry.name, { type }))
-                input.files = transfer.files
-                input.dispatchEvent(new Event('change', { bubbles: true }))
-                files.replaceChildren()
-                status.textContent = ''
-              } catch {
-                status.textContent = 'Could not select this file. Try again or use the system file picker.'
-              } finally {
-                for (const choice of files.querySelectorAll('button')) choice.disabled = false
-              }
-            })
-            files.append(pick)
+          const pages = filePages(entries, allowedExtensions)
+          status.textContent = pages.length ? '' : 'No supported files up to 32 MiB in ' + label + '.'
+          const showPage = index => {
+            files.replaceChildren()
+            for (const entry of pages[index]) {
+              const pick = button('Select ' + entry.name, async () => {
+                for (const choice of files.querySelectorAll('button')) choice.disabled = true
+                try {
+                  const { data } = await fs.readBytes(root, entry.name)
+                  if (!input.isConnected || requested !== generation) return
+                  if (data.byteLength > maxBytes) throw new Error('File too large')
+                  const type = mimeType[entry.name.split('.').pop().toLowerCase()]
+                  const transfer = new DataTransfer()
+                  transfer.items.add(new File([data], entry.name, { type }))
+                  input.files = transfer.files
+                  input.dispatchEvent(new Event('change', { bubbles: true }))
+                  files.replaceChildren()
+                  status.textContent = ''
+                } catch {
+                  status.textContent = 'Could not select this file. Try again or use the system file picker.'
+                } finally {
+                  for (const choice of files.querySelectorAll('button')) choice.disabled = false
+                }
+              })
+              files.append(pick)
+            }
+            if (pages.length > 1) status.textContent = 'Page ' + (index + 1) + ' of ' + pages.length
+            if (index) files.append(button('Previous files', () => showPage(index - 1)))
+            if (index + 1 < pages.length) files.append(button('Next files', () => showPage(index + 1)))
           }
-          if (supported.length > 60) status.textContent = 'Showing the first 60 supported files.'
+          if (pages.length) showPage(0)
         } catch {
           if (requested === generation) status.textContent = 'Folder unavailable. Use the system file picker.'
         }

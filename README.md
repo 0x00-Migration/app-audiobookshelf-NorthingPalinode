@@ -111,11 +111,22 @@ acdev build
 
 可选的本地后端回归为 `bun run test`。
 
-`bun run test` 用临时数据运行包中的真实后端，并生成带封面和章节的样本，覆盖上传、扫描及取消、Range、四项新增功能和后端重启数据回读。桌面回归需要可用的 Dopame acdev 运行时、PipeWire 和验收样本。下面的命令在一个测试配置里检查两轮。用 `--desktop` 指定可用的测试桌面时，可设置 `ABS_REOPEN_NATIVE=1`，让两轮之间完整关闭并重新打开应用窗口。
+`bun run test` 在临时数据目录运行包内后端，覆盖上传、扫描及取消、Range、四个新增功能、重启后的原令牌与书目回读。CI 从固定地址下载赛事原版 **acdev 1.2.3**，核验 CLI 与运行时的 SHA256 和版本，再构建。CI 绿灯不等于原生桌面或扬声器验证。
+
+在**一次性干净虚拟机**的测试账号中安装本次构建的包，并把样本放在该账号的 Downloads。测试会创建管理员、书库、书目和合集；不要使用已有用户数据。默认走可命名的 **Import from Downloads**，支持用 **Next files / Previous files** 翻页。若专门测试系统对话框，设置 `ABS_IMPORT_METHOD=picker`。两轮之间以及第二轮结束后都必须原生关窗且确认窗口消失，重开后出现登录页即失败，不补登、不以网页刷新代替关窗。
 
 ```sh
-ABS_FIXTURE_MP3="/path/to/Harbor Signal.mp3" acdev test tests/core-flow.e2e.mjs --workers 1 --timeout 165000
+ABS_FIXTURE_MP3="/home/tester/Downloads/Harbor Signal.mp3" acdev test tests/core-flow.e2e.mjs --vm --workers 1 --timeout 300000
 ```
+
+**验证真实出声：**用独立 QEMU 音频输出录音（`acdev vm start --headless --audio wav`），不要把原始样本或 FFmpeg 解码产物当作录音。隔离其他声音，不要在同一段录音里另播该样本；停止虚拟机并写好 WAV 头之后运行：
+
+```sh
+python3 tests/assert-audio.py --self-test
+python3 tests/assert-audio.py /path/to/guest-output.wav
+```
+
+检测器必须在同一声道连续 2 秒匹配样本的 329.63 Hz 音调；支持 `--from 秒数 --to 秒数` 限定播放时段。静音、过短或其他音调均不通过。进度条、解码检查、合成自测通过都不是虚拟机实际出声证据。
 
 ## 已知问题
 
