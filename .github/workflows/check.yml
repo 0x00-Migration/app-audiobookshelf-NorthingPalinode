@@ -49,6 +49,7 @@ jobs:
           printf '%s\n' "$versions"
           grep -Fx "$ACDEV_VERSION" <<<"$versions"
           grep -F "sdk $ACDEV_VERSION (contract level 1)" <<<"$versions"
+          bun -e 'if (require("./.acde-sdk/package.json").version !== process.env.ACDEV_VERSION) process.exit(1)'
       - run: bun install --frozen-lockfile
       - run: acdev check --platform linux
       - run: acdev build
