@@ -1,0 +1,53 @@
+--- a/server/Auth.js
++++ b/server/Auth.js
+@@ -98,6 +98,7 @@
+     return {
+       user: user.toOldJSONForBrowser(),
+       userDefaultLibraryId: user.getDefaultLibraryId(libraryIds),
++      accessibleLibraryIds: libraryIds.filter((id) => user.checkCanAccessLibrary(id)),
+       serverSettings: Database.serverSettings.toJSONForBrowser(),
+       ereaderDevices: Database.emailSettings.getEReaderDevices(user),
+       Source: global.Source
+--- a/client/pages/login.vue
++++ b/client/pages/login.vue
+@@ -74,6 +74,7 @@
+ </template>
+ 
+ <script>
++import { chooseLibrary } from "../libs/dopame-library.mjs"
+ export default {
+   layout: 'blank',
+   data() {
+@@ -178,7 +179,7 @@
+ 
+       location.reload()
+     },
+-    setUser({ user, userDefaultLibraryId, serverSettings, Source, ereaderDevices }) {
++    setUser({ user, accessibleLibraryIds, userDefaultLibraryId, serverSettings, Source, ereaderDevices }) {
+       this.$store.commit('setServerSettings', serverSettings)
+       this.$store.commit('setSource', Source)
+       this.$store.commit('libraries/setEReaderDevices', ereaderDevices)
+@@ -190,7 +191,7 @@
+       }
+ 
+       this.$store.commit('libraries/setLastLoad', 0) // Ensure libraries get loaded again when switching users
+-      this.$store.commit('libraries/setCurrentLibrary', { id: userDefaultLibraryId })
++      this.$store.commit('libraries/setCurrentLibrary', { id: chooseLibrary(user.id, accessibleLibraryIds, userDefaultLibraryId) })
+       this.$store.commit('user/setUser', user)
+       // Access token only returned from login, not authorize
+       if (user.accessToken) {
+--- a/client/store/libraries.js
++++ b/client/store/libraries.js
+@@ -1,3 +1,4 @@
++import { rememberLibrary } from "../libs/dopame-library.mjs"
+ const { Constants } = require('../plugins/constants')
+ 
+ export const state = () => ({
+@@ -131,6 +132,7 @@
+         commit('setLibraryFilterData', filterData)
+         commit('setNumUserPlaylists', numUserPlaylists)
+         commit('setCurrentLibrary', { id: libraryId })
++        rememberLibrary(rootState.user.user.id, libraryId)
+         return data
+       })
+       .catch((error) => {

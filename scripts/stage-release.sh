@@ -57,7 +57,7 @@ fetch() {
 
 mkdir -p "$work/source" "$work/tools/node" "$work/tools/ffmpeg" "$work/bundle/app" "$work/bundle/bin" "$work/bundle/lib" "$work/bundle/licenses"
 if command -v git >/dev/null && git rev-parse --show-toplevel >/dev/null 2>&1; then
-  if [[ ! -f upstream/package-lock.json ]]; then
+  if [[ ! -f upstream/package-lock.json && ! -f "$cache/audiobookshelf-source.tar.gz" ]]; then
     git submodule update --init --depth 1 -- upstream || echo 'Git checkout unavailable; using the pinned source archive.'
   fi
   upstream_head=
@@ -118,7 +118,8 @@ done
 mkdir -p "$work/source/server/dopame"
 cp src/quality/backend.cjs "$work/source/server/dopame/quality.js"
 cp src/quality/DopameBookTools.vue "$work/source/client/components/content/"
-mkdir -p "$work/source/client/utils"
+mkdir -p "$work/source/client/utils" "$work/source/client/libs"
+cp src/quality/last-library.mjs "$work/source/client/libs/dopame-library.mjs"
 cp src/quality/plan.mjs "$work/source/client/utils/dopame-plan.mjs"
 tar -xJf "$cache/node.tar.xz" -C "$work/tools/node" --strip-components=1
 export PATH="$work/tools/node/bin:$PATH"

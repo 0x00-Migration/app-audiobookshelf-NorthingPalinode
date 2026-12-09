@@ -184,6 +184,20 @@ try {
     method: 'POST',
     json: { name: 'Cancellation fixture', mediaType: 'book', folders: [], settings: { disableWatcher: true } }
   })
+  // The per-account navigation list must follow the server's CURRENT library permissions.
+  const reader = { username: 'fixture-reader', password: 'Fixture-only-' + crypto.randomUUID() }
+  await checked('/api/users', {method:'POST',json:{...reader,type:'user',isActive:true,permissions:{accessAllLibraries:false},librariesAccessible:[library.id]}})
+  const readLogin = () => json('/login', {method:'POST',json:reader})
+  const granted = await readLogin()
+  assert.deepEqual(granted.accessibleLibraryIds,[library.id])
+  assert.equal(granted.userDefaultLibraryId,library.id)
+  await checked('/api/users/' + granted.user.id, {method:'PATCH',json:{permissions:{accessAllLibraries:false},librariesAccessible:[cancellable.id]}})
+  const switched = await readLogin()
+  assert.deepEqual(switched.accessibleLibraryIds,[cancellable.id])
+  assert.equal(switched.userDefaultLibraryId,cancellable.id)
+  assert.ok(!(switched.accessibleLibraryIds || []).includes(library.id))
+  console.log('PASS restricted account restores only the currently granted library, including after reassignment')
+
   const scanPath = '/api/dopame/libraries/' + cancellable.id + '/scan'
   const initialScan = await json(scanPath, { method: 'POST' })
   const scanFolder = cancellable.folders[0].fullPath

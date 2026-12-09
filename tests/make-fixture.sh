@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 destination=${1:-"$PWD/Harbor Signal.mp3"}
+title=${2:-Harbor Signal}
+case "$title" in 'Harbor Signal'|'Beacon Passage') ;; *) echo 'Use Harbor Signal or Beacon Passage' >&2; exit 2;; esac
 ffmpeg=${FFMPEG:-ffmpeg}
 temporary=$(mktemp -d)
 trap 'rm -rf -- "$temporary"' EXIT
 
-cat > "$temporary/metadata.txt" <<'METADATA'
+cat > "$temporary/metadata.txt" <<METADATA
 ;FFMETADATA1
-title=Harbor Signal
+title=$title
 artist=Fixture Author
-album=Harbor Signal
+album=$title
 genre=Audiobook
 [CHAPTER]
 TIMEBASE=1/1000
