@@ -38,7 +38,7 @@
 
 1. **建管理员和书库**。首次打开创建管理员并设密码。进入 **Settings → Libraries → Add Library**，填名称并选择 **Books**。书库路径由应用分配，保存在应用数据目录。
 2. **上传、扫描与查看**。点 **Upload Media → Choose files**，选带封面和章节的 MP3，点 **Upload**。在书库等待自动扫描，或点 **Scan Library**。打开书详情，核对书名、封面、作者和章节。
-3. **播放与续播**。点 **Play audiobook**，通过 **Next Chapter** 或章节表跳到第二章，播放几秒后关闭应用窗口。重新打开书详情并点 **Play audiobook**，确认从上次位置继续。
+3. **播放与续播**。点 **Play audiobook**，确认能听到样本声音，再通过 **Next Chapter** 或章节表跳到第二章。播放几秒后关窗，重开书详情并点 **Play audiobook**，确认从上次位置继续且仍有声。若只有进度在走，记为「续播可用、出声未通过」，见[公开镜像无声说明](#公开镜像播放无声)。
 4. **修改元数据**。点书详情的 **Edit book metadata**，修改标题。在 **Authors** 输入新作者并按 **Enter** 添加。移除需要替换的旧作者，再点 **Save & Close**。回到书架核对显示结果。
 5. **新建合集并加入书**。点书详情的 **More → Collections**，在底部输入合集名并点 **Create**。从左侧 **Collections** 打开新合集，确认其中有这本书。关窗重开后保持原登录状态，直接核对书库、标题、合集和续播位置。
 
@@ -97,7 +97,7 @@ acdev action audiobookshelf list_audiobook_collections '{"libraryId":"替换为�
 - 第一次设置必须选择管理员密码。书库所在路径由应用管理，使用 **Upload Media** 导入现有音频。
 - 通过 HTTP Range 直接播放 MP3。每两秒检查是否需要同步进度，暂停、跳章和关窗时提交播放位置。本地服务无响应时，关窗最多等待 2.7 秒，下次打开从最后一次成功保存的位置继续。目标运行时缺少 MediaSource，HLS 转码流无法播放。其他格式及远程客户端连接未列入此次验收。
 - 大书库内的全轨解码和重复音频检查可能需要等待，运行中可点 **Cancel check**。只有能访问该书库的账号能执行检查，改动元数据还需要更新权限。
-- 在 acdev 1.2.3 开发桌面，用隔离的 PipeWire 会话实测 MP3 有声，播放中直接关窗后可重开续播，同一书库连续完成两轮。12 月 5 日公开镜像（`20261205T020004Z` 与 `acdev vm fetch` 获取的 `20261205T104051Z-reexported` / `acdes-0.2.1-ces.9`）均已实测在播放中直接关窗、重开后保持登录并续播（如 24.75s 关窗重开续播至 28.01s）；两份公开镜像的应用沙箱内仍报 `no PipeWire (Creation failed): sound plays nowhere`，未采集到应用播放音频（系统测试音有输出）。使用 `acdev 1.2.3` 与 `1.2.3-ces.2` 构建并在独立 PipeWire 开发桌面均实录到 MP3 音频。12 月 8 日公开镜像的独立复验仍未录到样本声音，见[实测与阳性对照](docs/20261208-2-guest-validation.md)；不能推定正式评测机有声。
+- 在 acdev 1.2.3 开发桌面上，同一书库连续完成两轮播放、关窗和续播。公开镜像中也复验了登录保持和播放位置（例如 24.75 秒关窗，重开续播至 28.01 秒）；这项结果仅证明进度保存，不代表有音频输出。
 
 ## 开发和测试
 
@@ -132,7 +132,11 @@ python3 tests/assert-audio.py --control /path/to/guest-output.wav
 
 ## 已知问题
 
-- **公开镜像应用沙箱音频输出（平台层限制）**：在 2026-12-05 两份公开镜像（`20261205T020004Z` 与 `acdev vm fetch` 获取的 `20261205T104051Z-reexported` / `acdes-0.2.1-ces.9`）上，应用可正常播放并推进进度、关窗重开续播，但 `acdes` 拉起应用 `bwrap` 沙箱时未将宿主会话的 PipeWire 套接字（`/run/user/<uid>/pipewire-0`）绑定进 `/run/acde`，日志持续报错 `no PipeWire (Creation failed): sound plays nowhere`（已提交上游 Issue：[0x00-Community/acdev#57](https://github.com/0x00-Community/acdev/issues/57)）。同一份安装包在 PipeWire 可达的开发桌面中已实录到 MP3 音频输出；在新的公开镜像 20261208-2（acdes 0.2.1-ces.13）中也测到了相同警告：应用样本频率未录到，同一模拟声卡能录到独立桌面对照音。[本轮复验](docs/20261208-2-guest-validation.md)。没有修改平台沙箱；本应用不能据此声称通过有声验收。
+### 公开镜像播放无声
+
+**现象与原因。** 在 12 月 5 日两份公开镜像（`20261205T020004Z`、`20261205T104051Z-reexported`）中，MP3 进度条会走，关窗重开也能续播，但应用没有声音。这些镜像的应用沙箱没有接入桌面音频服务的 PipeWire 套接字（`/run/user/<uid>/pipewire-0`），所以播放器虽能解码并推进时间，声音却送不到输出设备。平台日志为 `no PipeWire (Creation failed): sound plays nowhere`。此问题已提交上游：[PipeWire 沙箱问题 #57](https://github.com/0x00-Community/acdev/issues/57)。
+
+**对照与验收。** 在 12 月 8 日公开镜像 `20261208-2` 上复现了同一警告：同一虚拟声卡录到了桌面的对照音，却没有录到应用播放的 MP3 样本音。同一安装包在 PipeWire 可达的开发桌面能录到样本音，见[镜像实测与对照记录](docs/20261208-2-guest-validation.md)。本应用没有修改平台沙箱；正式评测镜像仍须按「播放与续播」步骤实测出声，不能用本地构建通过、进度前进或成功续播代替。
 
 ## AI 工具与第三方来源
 
