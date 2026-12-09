@@ -13,7 +13,7 @@ FREQ = 329.63
 INTERVAL = 0.25
 REQUIRED_BLOCKS = 8
 
-def evidence(path, start=0.0, end=None):
+def evidence(path, start=0.0, end=None, frequency=FREQ):
     if start < 0 or end is not None and end <= start:
         raise ValueError("Expected 0 <= start < end")
     with wave.open(str(path), "rb") as w:
@@ -25,7 +25,7 @@ def evidence(path, start=0.0, end=None):
         limit = min(w.getnframes(), round(end * rate)) if end is not None else w.getnframes()
         w.setpos(lo)
         # Coherent projection: broadband sound, a DC offset or the wrong note must not pass.
-        omega = 2 * math.pi * FREQ / rate
+        omega = 2 * math.pi * frequency / rate
         co = [math.cos(i * omega) for i in range(n)]
         si = [math.sin(i * omega) for i in range(n)]
         runs = [0] * channels
@@ -44,10 +44,10 @@ def evidence(path, start=0.0, end=None):
                     purity = 0
                 runs[ch] = runs[ch]+1 if purity >= 0.65 else 0
                 if runs[ch] >= REQUIRED_BLOCKS:
-                    return dict(matched=True, channel=ch+1, hz=FREQ,
+                    return dict(matched=True, channel=ch+1, hz=frequency,
                                 start_s=round((w.tell()-n*REQUIRED_BLOCKS)/rate, 3),
                                 duration_s=round(n*REQUIRED_BLOCKS/rate,3))
-        return dict(matched=False, hz=FREQ, scanned_s=round(max(0,limit-lo)/rate,3))
+        return dict(matched=False, hz=frequency, scanned_s=round(max(0,limit-lo)/rate,3))
 
 def selftest():
     with tempfile.TemporaryDirectory() as folder:
@@ -70,9 +70,10 @@ if __name__ == "__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("wav", nargs="?"); p.add_argument("--from", dest="start", type=float, default=0.0)
     p.add_argument("--to", type=float); p.add_argument("--self-test", action="store_true")
+    p.add_argument("--control", action="store_true", help="Instead detect the independent 659.26 Hz desktop control, never the app fixture")
     a=p.parse_args()
     if a.self_test: selftest()
     else:
         if not a.wav: p.error("Supply the VM output WAV, or --self-test")
-        result=evidence(a.wav,a.start,a.to); print(json.dumps(result))
+        result=evidence(a.wav,a.start,a.to, 659.26 if a.control else FREQ); print(json.dumps(result))
         sys.exit(0 if result["matched"] else 1)

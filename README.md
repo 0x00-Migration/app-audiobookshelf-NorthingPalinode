@@ -57,7 +57,7 @@
 
 ## 总管能操作
 
-按核心功能清单从 **Initial Server Setup** 开始，用命名的密码框和 **Submit** 完成管理员设置，用 **Libraries** 新建书库。通过 **Upload Media → Choose files → Upload** 导入验收 MP3。用 **Chapters** 检查章节，点击 **Play audiobook**、**Next Chapter** 和播放器的关闭控件记录进度。通过 **Edit book metadata** 保存标题和作者，再用 **More → Collections** 创建并核对合集。关窗重开后核对书目、合集和进度。可在上传页点 **Import from Downloads** 或 **Import from Music**，再点 **Select Harbor Signal.mp3**，随后确认信息并点击 **Upload**。应用内列表覆盖这些目录顶层不超过 32 MiB 的常用音频文件。系统文件选择框仍可选择其他位置及大文件。
+按核心功能清单从 **Initial Server Setup** 开始，用命名的密码框和 **Submit** 完成管理员设置，用 **Libraries** 新建书库。通过 **Upload Media → Choose files → Upload** 导入验收 MP3。用 **Chapters** 检查章节，点击 **Play audiobook**、**Next Chapter** 和播放器的关闭控件记录进度。通过 **Edit book metadata** 保存标题和作者，再用 **More → Collections** 创建并核对合集。关窗重开后核对书目、合集和进度。可在上传页点 **Import from Downloads** 或 **Import from Music**，再点 **Select Harbor Signal.mp3**，随后确认信息并点击 **Upload**。应用内列表覆盖这些目录顶层不超过 32 MiB 的常用音频文件。系统文件选择框仍可选择其他位置及大文件。在 12 月 8 日公开镜像，如果点文件名后没有出现 Title，先核对页面，再聚焦同名按钮按 Enter；看到正确的 Title 后才执行 Upload，避免重复上传。
 
 ## 总管能调用
 
@@ -97,7 +97,7 @@ acdev action audiobookshelf list_audiobook_collections '{"libraryId":"替换为�
 - 第一次设置必须选择管理员密码。书库所在路径由应用管理，使用 **Upload Media** 导入现有音频。
 - 通过 HTTP Range 直接播放 MP3。每两秒检查是否需要同步进度，暂停、跳章和关窗时提交播放位置。本地服务无响应时，关窗最多等待 2.7 秒，下次打开从最后一次成功保存的位置继续。目标运行时缺少 MediaSource，HLS 转码流无法播放。其他格式及远程客户端连接未列入此次验收。
 - 大书库内的全轨解码和重复音频检查可能需要等待，运行中可点 **Cancel check**。只有能访问该书库的账号能执行检查，改动元数据还需要更新权限。
-- 在 acdev 1.2.3 开发桌面，用隔离的 PipeWire 会话实测 MP3 有声，播放中直接关窗后可重开续播，同一书库连续完成两轮。12 月 5 日公开镜像（`20261205T020004Z` 与 `acdev vm fetch` 获取的 `20261205T104051Z-reexported` / `acdes-0.2.1-ces.9`）均已实测在播放中直接关窗、重开后保持登录并续播（如 24.75s 关窗重开续播至 28.01s）；两份公开镜像的应用沙箱内仍报 `no PipeWire (Creation failed): sound plays nowhere`，未采集到应用播放音频（系统测试音有输出）。使用 `acdev 1.2.3` 与 `1.2.3-ces.2` 构建并在独立 PipeWire 开发桌面均实录到 MP3 音频。正式评测镜像的原生音频输出仍待带沙箱音频修复的镜像复验。
+- 在 acdev 1.2.3 开发桌面，用隔离的 PipeWire 会话实测 MP3 有声，播放中直接关窗后可重开续播，同一书库连续完成两轮。12 月 5 日公开镜像（`20261205T020004Z` 与 `acdev vm fetch` 获取的 `20261205T104051Z-reexported` / `acdes-0.2.1-ces.9`）均已实测在播放中直接关窗、重开后保持登录并续播（如 24.75s 关窗重开续播至 28.01s）；两份公开镜像的应用沙箱内仍报 `no PipeWire (Creation failed): sound plays nowhere`，未采集到应用播放音频（系统测试音有输出）。使用 `acdev 1.2.3` 与 `1.2.3-ces.2` 构建并在独立 PipeWire 开发桌面均实录到 MP3 音频。12 月 8 日公开镜像的独立复验仍未录到样本声音，见[实测与阳性对照](docs/20261208-2-guest-validation.md)；不能推定正式评测机有声。
 
 ## 开发和测试
 
@@ -124,13 +124,15 @@ ABS_FIXTURE_MP3="/home/tester/Downloads/Harbor Signal.mp3" acdev test tests/core
 ```sh
 python3 tests/assert-audio.py --self-test
 python3 tests/assert-audio.py /path/to/guest-output.wav
+# 仅在同一虚拟声卡播放过独立 659.26 Hz 对照音时运行
+python3 tests/assert-audio.py --control /path/to/guest-output.wav
 ```
 
 检测器必须在同一声道连续 2 秒匹配样本的 329.63 Hz 音调；支持 `--from 秒数 --to 秒数` 限定播放时段。静音、过短或其他音调均不通过。进度条、解码检查、合成自测通过都不是虚拟机实际出声证据。
 
 ## 已知问题
 
-- **公开镜像应用沙箱音频输出（平台层限制）**：在 2026-12-05 两份公开镜像（`20261205T020004Z` 与 `acdev vm fetch` 获取的 `20261205T104051Z-reexported` / `acdes-0.2.1-ces.9`）上，应用可正常播放并推进进度、关窗重开续播，但 `acdes` 拉起应用 `bwrap` 沙箱时未将宿主会话的 PipeWire 套接字（`/run/user/<uid>/pipewire-0`）绑定进 `/run/acde`，日志持续报错 `no PipeWire (Creation failed): sound plays nowhere`（已提交上游 Issue：[0x00-Community/acdev#57](https://github.com/0x00-Community/acdev/issues/57)）。同一份安装包在 PipeWire 可达的开发桌面中已实录到 MP3 音频输出；正式评测镜像的原生出声仍待带沙箱音频修复的镜像复验。
+- **公开镜像应用沙箱音频输出（平台层限制）**：在 2026-12-05 两份公开镜像（`20261205T020004Z` 与 `acdev vm fetch` 获取的 `20261205T104051Z-reexported` / `acdes-0.2.1-ces.9`）上，应用可正常播放并推进进度、关窗重开续播，但 `acdes` 拉起应用 `bwrap` 沙箱时未将宿主会话的 PipeWire 套接字（`/run/user/<uid>/pipewire-0`）绑定进 `/run/acde`，日志持续报错 `no PipeWire (Creation failed): sound plays nowhere`（已提交上游 Issue：[0x00-Community/acdev#57](https://github.com/0x00-Community/acdev/issues/57)）。同一份安装包在 PipeWire 可达的开发桌面中已实录到 MP3 音频输出；在新的公开镜像 20261208-2（acdes 0.2.1-ces.13）中也测到了相同警告：应用样本频率未录到，同一模拟声卡能录到独立桌面对照音。[本轮复验](docs/20261208-2-guest-validation.md)。没有修改平台沙箱；本应用不能据此声称通过有声验收。
 
 ## AI 工具与第三方来源
 

@@ -4,7 +4,7 @@ import { test, expect } from 'acdev/test'
 const sample = process.env.ABS_FIXTURE_MP3
 const fixtureTitle = 'Harbor Signal'
 
-test('Complete the core workflow twice using one persistent profile', async ({ acde, app: initialWindow }) => {
+test('Complete the core workflow twice using one persistent profile', async ({ acde }) => {
   const openApp = async () => {
     try {
       return await acde.open('audiobookshelf', { timeout: 35000 })
@@ -16,7 +16,8 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
       return opened
     }
   }
-  let app = initialWindow ?? await openApp()
+  const existing = acde.window('audiobookshelf')
+  let app = await existing.isOpen() ? existing : await openApp()
   if (!sample) throw new Error('Set ABS_FIXTURE_MP3 to the generated Harbor Signal.mp3 fixture.')
   const button = (name) => app.getByRole('button', { name, exact: true })
   const textbox = (name) => app.getByRole('textbox', { name, exact: true })
@@ -60,7 +61,9 @@ test('Complete the core workflow twice using one persistent profile', async ({ a
     while (!await file.isVisible() && await button('Next files').isVisible()) {
       await button('Next files').click()
     }
-    await file.click()
+    // Keyboard activation follows the named control itself. On the Dec 8 public
+    // guest pointer coordinates can target the preceding newly expanded row.
+    await file.press('Enter')
   }
   await expect(textbox('Title')).toHaveValue(fixtureTitle)
   await button('Upload').click()
