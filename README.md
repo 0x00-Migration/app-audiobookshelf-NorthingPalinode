@@ -60,7 +60,7 @@
 
 按核心功能清单从 **Initial Server Setup** 开始，用命名的密码框和 **Submit** 完成管理员设置，用 **Libraries** 新建书库。通过 **Upload Media → Choose files → Upload** 导入验收 MP3。用 **Chapters** 检查章节，点击 **Play audiobook**、**Next Chapter** 和播放器的关闭控件记录进度。通过 **Edit book metadata** 保存标题和作者，再用 **More → Collections** 创建并核对合集。关窗重开后核对书目、合集和进度。可在上传页点 **Import from Downloads** 或 **Import from Music**，再点 **Select Harbor Signal.mp3**，随后确认信息并点击 **Upload**。应用内列表覆盖这些目录顶层不超过 32 MiB 的常用音频文件。系统文件选择框仍可选择其他位置及大文件。在 12 月 8 日公开镜像，如果点文件名后没有出现 Title，先核对页面，再聚焦同名按钮按 Enter；看到正确的 Title 后才执行 Upload，避免重复上传。
 
-CES.11 的独立实测：真实总管只用界面工具在第二书库打开 Beacon Passage，展开章节，进入 **Edit book metadata** 修改标题，保存后离开并重新打开核对。此项独立于下面的接口测试；需要评测机已配置可用模型。
+在原样 20261209-1 / CES.11 客机中，真实总管按上述路径建管理员和书库、上传并扫描媒体、跳章后关窗续播、改标题和作者，以及创建并从合集重新打开书。示例书在关窗前停在约 22 秒，重开仍从约 22 秒起播；冷重启后再从收藏项读到改过的标题和作者。逐项记录、界面提示及例外见[真实总管界面验收](docs/20261210-manager-ui.md)。用接口调用不代替这里的界面验收。
 
 ## 总管能调用
 

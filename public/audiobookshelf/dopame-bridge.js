@@ -6,6 +6,7 @@ import('./dopame-actions.js').catch((error) => {
 })
 
 import { window as desktopWindow } from 'acde:window'
+import { exposeCoverState } from './dopame-cover-state.js'
 import { exposeFolderImport } from './dopame-folder-import.js'
 
 desktopWindow.on('beforeclose', async () => {
@@ -42,6 +43,7 @@ function nameIconButtons() {
 }
 
 function installUiHooks() {
+  const refreshCovers = exposeCoverState(document)
   exposeFolderImport(
     () => location.pathname.endsWith('/upload') && document.querySelector('input[type="file"]:not([webkitdirectory])'),
     [['downloads', 'Downloads'], ['music', 'Music']], ['mp3', 'm4a', 'm4b', 'ogg', 'opus', 'flac', 'wav']
@@ -53,6 +55,7 @@ function installUiHooks() {
     pending = true
     requestAnimationFrame(() => {
       pending = false
+      refreshCovers()
       nameIconButtons()
     })
   }).observe(document.body, { childList: true, subtree: true })

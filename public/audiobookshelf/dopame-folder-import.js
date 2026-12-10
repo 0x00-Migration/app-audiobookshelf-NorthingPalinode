@@ -33,10 +33,16 @@ export function exposeFolderImport(selectInput, folders, allowedExtensions) {
     const input = selectInput()
     if (!input || installed.get(input)?.isConnected) return
     const section = document.createElement('div')
-    section.style.cssText = 'padding:.25rem;max-height:12rem;overflow:auto'
+    section.setAttribute('role', 'region')
+    section.setAttribute('aria-label', 'Choose a local media file')
+    section.style.cssText = 'padding:.25rem'
+    // Scroll only the list: toolbar and feedback must stay in place as rows appear.
     const files = document.createElement('div')
+    files.style.cssText = 'max-height:10rem;overflow:auto'
     const status = document.createElement('div')
     status.setAttribute('role', 'status')
+    status.setAttribute('aria-live', 'polite')
+    status.setAttribute('aria-atomic', 'true')
     let generation = 0
     for (const [root, label] of folders) {
       section.append(button('Import from ' + label, async () => {
@@ -53,6 +59,7 @@ export function exposeFolderImport(selectInput, folders, allowedExtensions) {
             files.replaceChildren()
             for (const entry of pages[index]) {
               const pick = button('Select ' + entry.name, async () => {
+                status.textContent = 'Selecting ' + entry.name + '…'
                 for (const choice of files.querySelectorAll('button')) choice.disabled = true
                 try {
                   const { data } = await fs.readBytes(root, entry.name)
@@ -64,16 +71,18 @@ export function exposeFolderImport(selectInput, folders, allowedExtensions) {
                   input.files = transfer.files
                   input.dispatchEvent(new Event('change', { bubbles: true }))
                   files.replaceChildren()
-                  status.textContent = ''
+                  status.textContent = 'Selected ' + entry.name + '. Review the upload form, then choose Upload.'
                 } catch {
+                  if (!input.isConnected || requested !== generation) return
                   status.textContent = 'Could not select this file. Try again or use the system file picker.'
                 } finally {
-                  for (const choice of files.querySelectorAll('button')) choice.disabled = false
+                  if (requested === generation) for (const choice of files.querySelectorAll('button')) choice.disabled = false
                 }
               })
               files.append(pick)
             }
-            if (pages.length > 1) status.textContent = 'Page ' + (index + 1) + ' of ' + pages.length
+            status.textContent = label + ': ' + pages[index].length + ' file(s) on page ' +
+              (index + 1) + ' of ' + pages.length + '. Choose a file; this does not upload it.'
             if (index) files.append(button('Previous files', () => showPage(index - 1)))
             if (index + 1 < pages.length) files.append(button('Next files', () => showPage(index + 1)))
           }
