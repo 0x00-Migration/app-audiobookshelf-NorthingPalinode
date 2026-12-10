@@ -11,7 +11,7 @@
     840
   ],
   "heapMb": 1024,
-  "capabilities": { "fs": { "roots": ["downloads", "music"] } },
+  "capabilities": { "audio": true, "fs": { "roots": ["downloads", "music"] } },
   "optional": ["fs"],
   "backend": {
     "entry": "src/server.js",
