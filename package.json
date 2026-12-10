@@ -4,11 +4,10 @@
   "type": "module",
   "scripts": {
     "dev": "acdev dev",
-    "build": "acdev build",
+    "build": "bash scripts/build-package.sh",
     "check": "acdev check",
     "stage": "bash scripts/stage-release.sh",
-    "test": "bun tests/backend-smoke.mjs",
-    "postinstall": "bash scripts/stage-release.sh"
+    "test": "bun tests/backend-smoke.mjs"
   },
   "devDependencies": {
     "@acde/api": "file:./.acde-sdk"

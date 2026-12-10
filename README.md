@@ -106,13 +106,13 @@ acdev action audiobookshelf list_audiobook_collections '{"libraryId":"替换为�
 
 ## 开发和测试
 
-在 Linux x86_64 上使用 Bun 1.4.5 与 acdev **1.2.3-ces.11**（CLI、SDK 同版本）。首次构建需要网络及 `curl`、`patch`、`tar`、`xz`、`gzip` 和 `flock`。安装钩子自动初始化固定子模块，或下载同一提交的校验归档。FFmpeg 预编译包失效时从固定源码构建，备用路径需要 C 编译器和 Make。[构建工作流](.github/workflows/check.yml)
+在 Linux x86_64 上使用 Bun 1.4.5 与 acdev **1.2.3-ces.11**（CLI、SDK 同版本）。首次构建需要网络及 `curl`、`patch`、`tar`、`xz`、`gzip` 和 `flock`。acdev build 自动运行构建脚本，初始化固定子模块，或下载同一提交的校验归档。FFmpeg 预编译包失效时从固定源码构建，备用路径需要 C 编译器和 Make。[构建工作流](.github/workflows/check.yml)
 
 ```sh
-bun install --frozen-lockfile
-acdev check --platform linux
 acdev build
 ```
+
+不需要先执行 bun install、stage 或下载资源。首次构建需要联网；运行应用时不需要联网下载依赖。可另行执行 `acdev check --platform linux`。
 
 本地回归：`node --test tests/last-library.test.mjs` 验证不同账号、失权、删除、无书库和不可用存储的回退；`bun run test` 验证打包后的服务，包括用真实的普通账号重新登录核对书库授权变更。
 

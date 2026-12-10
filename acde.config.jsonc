@@ -5,7 +5,7 @@
   "label": "Audiobookshelf",
   "icon": "assets/audiobookshelf.svg",
   "entry": "/",
-  "framework": "none",
+  "framework": "script",
   "size": [
     1200,
     840
